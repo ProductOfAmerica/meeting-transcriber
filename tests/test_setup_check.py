@@ -1,6 +1,8 @@
 """What the setup screen asks the backend: whether setup is needed, and
 before it offers Install, whether setup's own first checks (the GPU, its
 driver, free space) would stop it, and why."""
+from types import SimpleNamespace
+
 from backend import app, firstrun
 
 
@@ -44,6 +46,16 @@ def test_a_failed_check_answers_with_its_reason(monkeypatch):
     assert app.Api().setup_check() == {"reason": "No NVIDIA GPU was found."}
     _frozen(monkeypatch, space=firstrun.SetupError("The drive is full."))
     assert app.Api().setup_check() == {"reason": "The drive is full."}
+
+
+def test_setup_quotes_the_free_space_its_check_needs(monkeypatch):
+    _frozen(monkeypatch)
+    monkeypatch.setattr(app, "LAYOUT", SimpleNamespace(ready=lambda m: False))
+    monkeypatch.setattr(firstrun, "space_needed",
+                        lambda layout, m: int(17.51 * firstrun._GIB))
+    assert app.Api().env_status() == {"ready": False, "space_gb": 18}
+    monkeypatch.setattr(app.LAYOUT, "ready", lambda m: True)
+    assert app.Api().env_status() == {"ready": True}
 
 
 def test_an_unexpected_failure_leaves_setup_to_report_it(monkeypatch):

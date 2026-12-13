@@ -402,6 +402,11 @@ def space_needed(layout: Layout, asr_model) -> int:
     return int(need + _SPACE_MARGIN) if need else 0
 
 
+def space_gb(need: int) -> int:
+    """need bytes in the GB the setup screen and check_space show."""
+    return round(need / _GIB)
+
+
 def check_space(layout: Layout, asr_model,
                 disk_usage=shutil.disk_usage) -> None:
     """Fail before downloading anything if the drive is too full. Measured
@@ -417,7 +422,7 @@ def check_space(layout: Layout, asr_model,
     if free < need:
         drive = layout.home.drive or str(layout.home.anchor)
         raise SetupError(
-            f"Setup needs about {need / _GIB:.0f} GB of free space on {drive}, "
+            f"Setup needs about {space_gb(need)} GB of free space on {drive}, "
             f"and it has {free / _GIB:.1f} GB. Free up some space, then try "
             "again.")
 

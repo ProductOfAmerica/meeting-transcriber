@@ -46,6 +46,13 @@ with sync_playwright() as p:
           not visible(r, "#setupBlock") and not visible(r, "#setupAgain"))
     check("supported: nothing focused", r.js(
         "document.activeElement === document.body"))
+    check("supported: says the free space setup needs",
+          "about 18 GB of free space." in r.page.inner_text("#setupIntro"))
+
+    # 1b. Nothing left to download: no space figure.
+    open_setup(r, spaceGb=0)
+    check("nothing to download: no space figure",
+          r.page.inner_text("#setupNeeds") == "It takes several minutes.")
 
     # 2. A blocked PC: the reason replaces the intro and Install.
     open_setup(r, setupBlock=GPU_BLOCK)
