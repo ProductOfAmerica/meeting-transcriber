@@ -353,9 +353,10 @@ def _launch_housekeeping():
     """Frozen only, once setup has finished: make sure this exe's runner code
     is installed (a new exe may carry new code with the same lock), then,
     once this build's speech model is in place too, clear out folders from
-    older builds in the background. Until then an older build's model stays,
-    so going back to that build downloads nothing; setup clears it out once
-    the new model passes its GPU test."""
+    older builds in the background: once it has passed setup's GPU test in
+    this environment. Until then an older build's model stays, so going back
+    to that build downloads nothing; setup clears it out once the new model
+    passes."""
     if not (FROZEN and LAYOUT is not None and LAYOUT.installed()):
         return
     firstrun.ensure_code(LAYOUT)

@@ -1,7 +1,7 @@
 # Runner stack, top-level pins. Edit this file, then regenerate the hashed
 # lock that the app installs (see the command at the top of
 # requirements.lock). Upgrades are DELIBERATE: after regenerating, run
-#   .venv-build\Scripts\python.exe tests\speech.py -q tests	est_api_guard.py
+#   .venv-build\Scripts\python.exe tests\speech.py -q tests\test_api_guard.py
 # and a real GPU transcription before relying on it.
 #
 # Speech recognition: NVIDIA Parakeet TDT 0.6B v2 through onnx-asr on

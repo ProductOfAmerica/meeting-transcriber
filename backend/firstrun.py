@@ -13,7 +13,7 @@ runs stale code or a mismatched environment:
       code/<key>/backend/         runner code copied out of this exe
       envs/<key>/                 venv built from requirements.lock;
                                   .installed after pip, .ready after the
-                                  GPU test
+                                  GPU test, naming the model it passed with
       runtime/python-<key>/       pinned portable CPython 3.11
       runtime/ffmpeg-<key>/       pinned static ffmpeg
       models/<name>-<revision>/   pinned speech models (backend.models)
@@ -193,8 +193,12 @@ class Layout:
                 and self.ffmpeg_exe.exists())
 
     def ready(self, asr_model) -> bool:
-        """Jobs with asr_model can run."""
-        return self.installed() and models.present(self.models, asr_model)
+        """Jobs with asr_model can run: it is in place and passed setup's GPU
+        test in this environment. Up to v0.3.1, .ready named the
+        environment, whichever model had passed."""
+        return (self.installed() and models.present(self.models, asr_model)
+                and (self.env / ".ready").read_text(
+                    encoding="utf-8").strip() == asr_model.id)
 
 
 # --- folders ---------------------------------------------------------------
@@ -591,11 +595,8 @@ def bootstrap(layout: Layout, *, emit, supervisor, sink) -> None:
     ck()
 
     emit("verify", None, "testing the GPU")
-    # An install that passed with an earlier model is not ready with this one
-    # until this test passes.
-    (layout.env / ".ready").unlink(missing_ok=True)
     smoke_test(layout, asr_model, supervisor, sink)
-    (layout.env / ".ready").write_text(layout.env.name, encoding="utf-8")
+    (layout.env / ".ready").write_text(asr_model.id, encoding="utf-8")
     # This model's downloads finished; any left belong to a model dropped
     # before its download completed.
     collect_garbage(layout, sink.note, partials=False)
