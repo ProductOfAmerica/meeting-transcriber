@@ -41,7 +41,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import asr, models
-from .asr import SAMPLE_RATE, NoCuda, Unsupported
+from .asr import SAMPLE_RATE, NoCuda
 from .models import DIARIZATION_MODEL, DIARIZATION_REVISION
 from .transcript import FILLERS
 
@@ -272,7 +272,7 @@ def classify(exc) -> tuple:
             "This app needs an NVIDIA GPU, and the speech model could not "
             "start on it. Update your NVIDIA driver from nvidia.com and try "
             "again. (" + text + ")")
-    if isinstance(exc, (BadAudio, Unsupported)):
+    if isinstance(exc, BadAudio):
         return "other", text
     if isinstance(exc, HfGate):
         return "hf_gate", (

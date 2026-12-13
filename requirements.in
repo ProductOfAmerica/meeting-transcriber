@@ -1,7 +1,7 @@
 # Runner stack, top-level pins. Edit this file, then regenerate the hashed
 # lock that the app installs (see the command at the top of
 # requirements.lock). Upgrades are DELIBERATE: after regenerating, run
-#   venv\Scripts\python.exe -m pytest -q tests/test_api_guard.py
+#   .venv-build\Scripts\python.exe tests\speech.py -q tests\test_api_guard.py
 # and a real GPU transcription before relying on it.
 #
 # Speech recognition: NVIDIA Parakeet TDT 0.6B v2 through onnx-asr on
@@ -12,11 +12,12 @@
 #
 # transformers ran Cohere Transcribe 2.0, which the app no longer uses, and
 # nothing imports it now. It stays so that installs of v0.3.x keep their
-# speech environment, which any change to requirements.lock rebuilds (about
-# 8 GB to download); drop it at the next lock change. It needs huggingface_hub
-# 2.4 or newer; pyannote.audio 4.0.4 gave identical speaker turns on two
-# recordings with 2.7.0 and with the 0.36.2 pinned before (measured
-# 2026-12-12).
+# speech environment, which any change to requirements.lock rebuilds (3.8 GB
+# of wheels to download, measured 2026-12-12); drop it at the next lock
+# change, with USE_HUB_KERNELS in backend/pipeline.py. It needs
+# huggingface_hub 2.4 or newer; pyannote.audio 4.0.4 gave identical speaker
+# turns on two recordings with 2.7.0 and with the 0.36.2 pinned before
+# (measured 2026-12-12).
 #
 # Speaker diarization (mixed recordings): pyannote.audio on torch cu128.
 # torchcodec is pinned to the version the previous release ran with; an

@@ -65,7 +65,8 @@ def _complete(layout):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(b"")
     (layout.env / ".installed").write_text("x", encoding="utf-8")
-    (layout.env / ".ready").write_text("x", encoding="utf-8")
+    (layout.env / ".ready").write_text(
+        models.ASR_MODEL.spec.dir(layout.models).name, encoding="utf-8")
     for spec in models.ALL:
         spec.dir(layout.models).mkdir(parents=True, exist_ok=True)
     F.ensure_code(layout)
@@ -278,6 +279,52 @@ def test_list_gpus_has_no_floors_and_check_gpu_does():
     assert F.list_gpus(smi)[0]["compute"] == (6, 1)
     with pytest.raises(F.SetupError):
         F.check_gpu(smi)
+
+
+def _upgrade(layout, monkeypatch, smoke_test):
+    """Run setup on an install a build up to v0.3.1 set up with another
+    model: its .ready names the environment, and Parakeet isn't there."""
+    _complete(layout)
+    (layout.env / ".ready").write_text(layout.env.name, encoding="utf-8")
+    models.PARAKEET.dir(layout.models).rmdir()
+    older = layout.models / "cohere-transcribe-2.0-e317dfd3fbb3"
+    older.mkdir()
+    monkeypatch.setattr(F, "check_gpu", lambda: {"compute": (8, 6)})
+    monkeypatch.setattr(F, "check_space", lambda *_a: None)
+    monkeypatch.setattr(models, "fetch", lambda root, specs, **_k: [
+        s.dir(root).mkdir(parents=True, exist_ok=True) for s in specs])
+    monkeypatch.setattr(F, "smoke_test", smoke_test)
+    F.bootstrap(layout, emit=lambda *_a: None,
+                supervisor=SimpleNamespace(cancelled=False),
+                sink=SimpleNamespace(note=lambda _m: None))
+    return older
+
+
+def test_a_model_is_ready_only_once_it_passed_the_gpu_test_here(tmp_path):
+    layout = F.Layout(tmp_path / "home", _bundle(tmp_path))
+    _complete(layout)
+    for other in (layout.env.name,                   # up to v0.3.1
+                  "parakeet-tdt-0.6b-v2-000000000000"):  # another revision
+        (layout.env / ".ready").write_text(other, encoding="utf-8")
+        assert layout.installed() and not layout.ready(PARAKEET)
+
+
+def test_a_passing_upgrade_is_ready_and_clears_the_older_model(
+        tmp_path, monkeypatch):
+    layout = F.Layout(tmp_path / "home", _bundle(tmp_path))
+    older = _upgrade(layout, monkeypatch, lambda *_a: None)
+    assert layout.ready(PARAKEET) and not older.exists()
+
+
+def test_a_failed_upgrade_keeps_the_older_build_ready(tmp_path, monkeypatch):
+    def smoke_test(*_a):
+        raise F.SetupError("The speech model did not start on the GPU.")
+    layout = F.Layout(tmp_path / "home", _bundle(tmp_path))
+    with pytest.raises(F.SetupError):
+        _upgrade(layout, monkeypatch, smoke_test)
+    assert not layout.ready(PARAKEET)
+    assert layout.installed()           # v0.3.1 still opens
+    assert (layout.models / "cohere-transcribe-2.0-e317dfd3fbb3").is_dir()
 
 
 # --- free space -------------------------------------------------------------

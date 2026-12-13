@@ -3,7 +3,7 @@ before it offers Install, whether setup's own first checks (the GPU, its
 driver, free space) would stop it, and why."""
 from types import SimpleNamespace
 
-from backend import app, firstrun
+from backend import app, firstrun, models
 
 
 def _setup_checks(monkeypatch, gpu=None, space=None):
@@ -54,3 +54,26 @@ def test_setup_quotes_the_free_space_its_check_needs(monkeypatch):
 def test_an_unexpected_failure_leaves_setup_to_report_it(monkeypatch):
     _setup_checks(monkeypatch, gpu=PermissionError("denied"))
     assert app.Api().setup_check() == {"reason": None}
+
+
+def test_launch_cleanup_keeps_an_older_model_until_this_one_passed_setup(
+        monkeypatch):
+    layout = app.LAYOUT                 # an empty home (tests/conftest.py)
+    for p in (layout.python_exe, layout.ffmpeg_exe, layout.venv_python):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"")
+    # Up to v0.3.1, .ready named the environment, whichever model passed.
+    (layout.env / ".ready").write_text(layout.env.name, encoding="utf-8")
+    older = layout.models / "cohere-transcribe-2.0-e317dfd3fbb3"
+    for d in (older, models.SILERO.dir(layout.models),
+              models.PARAKEET.dir(layout.models)):
+        d.mkdir(parents=True)
+    monkeypatch.setattr(app, "FROZEN", True)
+    monkeypatch.setattr(app.threading, "Thread", lambda target, args, daemon:
+                        SimpleNamespace(start=lambda: target(*args)))
+    app._launch_housekeeping()          # updated exe, not set up yet
+    assert older.is_dir()
+    (layout.env / ".ready").write_text(
+        models.ASR_MODEL.spec.dir(layout.models).name, encoding="utf-8")
+    app._launch_housekeeping()          # set up
+    assert not older.exists()
