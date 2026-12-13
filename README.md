@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/readme/icon.svg" width="76" alt="">
+<img src=".github/readme/icon.svg" width="76" alt="">
 
 # Transcribe
 
@@ -12,7 +12,7 @@ Ready to paste into an LLM. Your audio never leaves your PC.
 
 <br>
 
-<img src="docs/readme/transcribe.webp" width="640" alt="Transcribe opens a Zoom meeting, transcribes its four participants and copies the finished transcript">
+<img src=".github/readme/transcribe.webp" width="640" alt="Transcribe opens a Zoom meeting, transcribes its four participants and copies the finished transcript">
 
 </div>
 
