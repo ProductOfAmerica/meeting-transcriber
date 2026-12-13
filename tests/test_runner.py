@@ -357,7 +357,7 @@ def _job(monkeypatch, tmp_path, engine, mode, *audio):
         spans=lambda audio: iter([_span(10.0, 14.0)])))
     monkeypatch.setattr(runner, "load_audio", lambda _ff, _p: _audio(20))
     argv = ["--mode", mode, "--out-dir", str(tmp_path), "--models-root", "m",
-            "--asr-model", "cohere-transcribe-2.0"]
+            "--asr-model", "parakeet-tdt-0.6b-v2"]
     for a in audio:
         argv += ["--audio", a]
     assert runner.main(argv) == 0
@@ -373,7 +373,7 @@ def test_a_job_loads_its_model_once_for_every_track(capsys, monkeypatch,
                                                     tmp_path):
     engine = _Engine((" Right", 10.4), (" then.", 10.9))
     loaded = _job(monkeypatch, tmp_path, engine, "pertrack", "a", "b")
-    assert loaded == ["cohere-transcribe-2.0"]
+    assert loaded == ["parakeet-tdt-0.6b-v2"]
     assert _steps(capsys) == (["load_model"]
                               + ["input", "transcribe", "result"] * 2
                               + ["done"])

@@ -1,5 +1,6 @@
 """Pure-logic tests for the first-run install. No network, no GPU, no real
 Python/ffmpeg downloads."""
+import dataclasses
 import hashlib
 import io
 import subprocess
@@ -14,7 +15,6 @@ from backend import fetch, fsutil, models
 from backend import firstrun as F
 
 PARAKEET = models.ASR_MODELS["parakeet-tdt-0.6b-v2"]
-COHERE = models.ASR_MODELS["cohere-transcribe-2.0"]
 
 
 # --- app_home ----------------------------------------------------------
@@ -92,9 +92,9 @@ def test_ready_needs_every_piece(tmp_path):
     layout = F.Layout(tmp_path / "home", _bundle(tmp_path))
     assert not layout.ready(PARAKEET) and not layout.installed()
     _complete(layout)
-    assert layout.ready(PARAKEET) and layout.ready(COHERE)
-    models.COHERE.dir(layout.models).rmdir()     # settings name another model
-    assert layout.ready(PARAKEET) and not layout.ready(COHERE)
+    assert layout.ready(PARAKEET)
+    models.PARAKEET.dir(layout.models).rmdir()   # environment done, model not
+    assert not layout.ready(PARAKEET)
     assert layout.installed()
     (layout.env / ".ready").unlink()                   # cancelled or half install
     assert not layout.ready(PARAKEET) and not layout.installed()
@@ -180,6 +180,7 @@ def test_collect_garbage_removes_only_stale_keyed_and_legacy(tmp_path):
     old = [home / "code" / "0123456789ab", home / "envs" / "ba9876543210",
            home / "runtime" / "python-aaaaaaaaaaaa",
            home / "models" / "parakeet-tdt-0.6b-v2-bbbbbbbbbbbb",
+           home / "models" / "cohere-transcribe-2.0-e317dfd3fbb3",
            home / "models" / ".silero-vad-cccccccccccc.partial",
            home / "venv", home / "backend", home / "runtime" / "python",
            home / "runtime" / "ffmpeg", home / "_dl", home / "downloads",
@@ -197,7 +198,7 @@ def test_collect_garbage_removes_only_stale_keyed_and_legacy(tmp_path):
     assert sorted(removed) == sorted(old + [home / "requirements.txt"])
     assert all(not p.exists() for p in removed)
     assert all(p.exists() for p in unrelated)
-    assert layout.ready(PARAKEET) and layout.ready(COHERE)
+    assert layout.ready(PARAKEET)
     assert not any((home / "trash").iterdir())
 
 
@@ -205,7 +206,8 @@ def test_collect_garbage_keeps_a_current_models_unfinished_download(
         tmp_path):
     layout = F.Layout(tmp_path / "home", _bundle(tmp_path))
     _complete(layout)
-    part = models.COHERE.partial(layout.models) / "model.safetensors.part"
+    part = (models.PARAKEET.partial(layout.models)
+            / "encoder-model.onnx.data.part")
     part.parent.mkdir(parents=True)
     part.write_bytes(b"x")
     F.collect_garbage(layout)
@@ -285,17 +287,17 @@ def test_space_needed_follows_what_is_missing(tmp_path):
     layout = F.Layout(tmp_path / "home", _bundle(tmp_path))
     fresh = F.space_needed(layout, PARAKEET)        # its models fit in
     assert fresh == int(F._SPACE_ENV + F._SPACE_RUNTIME + F._SPACE_MARGIN)
-    cohere = models.COHERE.size + models.SILERO.size
-    assert F.space_needed(layout, COHERE) == int(   # its models don't
-        F._SPACE_ENV_KEPT + cohere + F._SPACE_RUNTIME + F._SPACE_MARGIN)
+    big = dataclasses.replace(PARAKEET, spec=dataclasses.replace(
+        models.PARAKEET, size=5 * F._GIB))
+    assert F.space_needed(layout, big) == int(      # its models don't
+        F._SPACE_ENV_KEPT + big.spec.size + models.SILERO.size
+        + F._SPACE_RUNTIME + F._SPACE_MARGIN)
     _complete(layout)
     assert F.space_needed(layout, PARAKEET) == 0
     for spec in models.ALL:
         spec.dir(layout.models).rmdir()            # environment done, models not
     assert F.space_needed(layout, PARAKEET) == int(
         models.PARAKEET.size + models.SILERO.size + F._SPACE_MARGIN)
-    assert F.space_needed(layout, COHERE) == int(
-        models.COHERE.size + models.SILERO.size + F._SPACE_MARGIN)
 
 
 def test_check_space_stops_early_on_a_full_drive(tmp_path):

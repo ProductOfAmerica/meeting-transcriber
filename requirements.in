@@ -10,12 +10,13 @@
 # cuDNN from torch's own lib folder (backend/asr/onnxasr.py), so there is one
 # copy of those DLLs per process and no separate nvidia-* packages.
 #
-# Speech recognition: Cohere Transcribe 2.0 through transformers on torch, on
-# GPUs of compute capability 8.0 or newer (backend/models.py); its processor
-# times words with torchaudio's forced_align, which torchaudio 2.9 removes.
-# transformers 5.27.1 needs huggingface_hub 2.4 or newer; pyannote.audio 4.0.4
-# gave identical speaker turns on two recordings with 2.7.0 and with the
-# 0.36.2 pinned before (measured 2026-12-12).
+# transformers ran Cohere Transcribe 2.0, which the app no longer uses, and
+# nothing imports it now. It stays so that installs of v0.3.x keep their
+# speech environment, which any change to requirements.lock rebuilds (about
+# 8 GB to download); drop it at the next lock change. It needs huggingface_hub
+# 2.4 or newer; pyannote.audio 4.0.4 gave identical speaker turns on two
+# recordings with 2.7.0 and with the 0.36.2 pinned before (measured
+# 2026-12-12).
 #
 # Speaker diarization (mixed recordings): pyannote.audio on torch cu128.
 # torchcodec is pinned to the version the previous release ran with; an
