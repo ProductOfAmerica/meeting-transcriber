@@ -219,6 +219,7 @@
     pick: "pertrack",    // which PICKS entry pick_input returns ("none": cancel)
     token: null,         // Hugging Face token source: null | "saved" | "env"
     envReady: true,      // env_status().ready
+    spaceGb: 18,         // env_status().space_gb when not ready
     outcome: "ok",       // transcription: ok | oom | hf_gate
     setupOutcome: "ok",  // setup: ok | fail
     setupBlock: null,    // setup_check(): why setup can't start, or null
@@ -348,7 +349,8 @@
       return { ...PICKS[M.pick] };
     },
     async env_status() {
-      return { ready: M.envReady };
+      return M.envReady ? { ready: true }
+        : { ready: false, space_gb: M.spaceGb };
     },
     async setup_check() {
       M.calls.push("setup_check");

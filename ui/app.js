@@ -1096,6 +1096,9 @@ window.addEventListener("pywebviewready", async () => {
   boot(setup);
   if (setup) {
     // First run: install before anything else.
+    $("setupNeeds").textContent = st.space_gb
+      ? `It takes several minutes and about ${st.space_gb}\u00a0GB of free space.`
+      : "It takes several minutes.";
     renderSetup();
     const answer = askSetup();
     show("setup", null, () => answer.then((r) => answered(answer, r, false)));

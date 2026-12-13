@@ -128,7 +128,11 @@ class Api:
             asr_model = self._asr_model()
         except firstrun.SetupError:
             return {"ready": False}     # setup_check gives the reason
-        return {"ready": LAYOUT.ready(asr_model)}
+        if LAYOUT.ready(asr_model):
+            return {"ready": True}
+        # The free space setup screen quotes: check_space's own figure.
+        return {"ready": False, "space_gb": firstrun.space_gb(
+            firstrun.space_needed(LAYOUT, asr_model))}
 
     def setup_check(self):
         """Asked before the setup screen offers Install: the checks setup
