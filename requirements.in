@@ -7,13 +7,19 @@
 # Speech recognition: NVIDIA Parakeet TDT 0.6B v2 through onnx-asr on
 # onnxruntime-gpu. 1.24.4 is the newest CUDA 12 build onnx-asr 0.12.0 allows
 # (onnxruntime-gpu 1.27.0 and later need CUDA 13). ONNX Runtime loads CUDA and
-# cuDNN from torch's own lib folder (backend/runner.py), so there is one copy
-# of those DLLs per process and no separate nvidia-* packages.
+# cuDNN from torch's own lib folder (backend/asr/onnxasr.py), so there is one
+# copy of those DLLs per process and no separate nvidia-* packages.
+#
+# Speech recognition: Cohere Transcribe 2.0 through transformers on torch, on
+# GPUs of compute capability 8.0 or newer (backend/models.py); its processor
+# times words with torchaudio's forced_align, which torchaudio 2.9 removes.
+# transformers 5.27.1 needs huggingface_hub 2.4 or newer; pyannote.audio 4.0.4
+# gave identical speaker turns on two recordings with 2.7.0 and with the
+# 0.36.2 pinned before (measured 2026-12-12).
 #
 # Speaker diarization (mixed recordings): pyannote.audio on torch cu128.
-# torchcodec and huggingface_hub are pinned to the versions the previous
-# release ran with; an unpinned install picks a torchcodec that fails to load
-# with torch 2.8.
+# torchcodec is pinned to the version the previous release ran with; an
+# unpinned install picks a torchcodec that fails to load with torch 2.8.
 
 onnx-asr==0.12.0
 onnxruntime-gpu==1.24.4
@@ -21,4 +27,5 @@ torch==2.8.0+cu128
 torchaudio==2.8.0+cu128
 torchcodec==0.7.0
 pyannote.audio==4.0.4
-huggingface_hub==0.36.2
+transformers==5.27.1
+huggingface_hub==2.7.0

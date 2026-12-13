@@ -79,6 +79,9 @@ def build_env(base_env=None) -> dict:
     # Local-only app: no usage metrics from the libraries.
     env["PYANNOTE_METRICS_ENABLED"] = "0"
     env["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    # transformers would otherwise download compiled kernels from the
+    # Hugging Face Hub and run them; the runner uses only pinned code.
+    env["USE_HUB_KERNELS"] = "NO"
     return env
 
 
@@ -150,19 +153,19 @@ def write_transcript(out_dir, name, text) -> Path:
             n += 1
 
 
-def runner_cmd(venv_dir, mode, audio, out_dir, models_root, ffmpeg) -> list:
+def runner_cmd(venv_dir, mode, audio, out_dir, models_root, ffmpeg,
+               asr_model) -> list:
     py = Path(venv_dir) / "Scripts" / "python.exe"
     cmd = [str(py), "-m", "backend.runner", "--mode", mode,
-           "--out-dir", str(out_dir),
-           "--asr-model-dir", str(models.PARAKEET.dir(models_root)),
-           "--vad-model-dir", str(models.SILERO.dir(models_root)),
-           "--ffmpeg", str(ffmpeg)]
+           "--out-dir", str(out_dir), "--models-root", str(models_root),
+           "--asr-model", asr_model.id, "--ffmpeg", str(ffmpeg)]
     for a in audio:
         cmd += ["--audio", str(a)]
     return cmd
 
 
-def preflight(mode, venv_dir, models_root, ffmpeg, hf_token=None) -> None:
+def preflight(mode, venv_dir, models_root, ffmpeg, hf_token=None, *,
+              asr_model) -> None:
     if not (Path(venv_dir) / "Scripts" / "python.exe").exists():
         raise PreflightError(
             "The transcription environment isn't installed yet. Close and "
@@ -175,7 +178,7 @@ def preflight(mode, venv_dir, models_root, ffmpeg, hf_token=None) -> None:
             "first time you run Transcribe. To repair, delete the "
             "Transcribe folder in %LOCALAPPDATA% and reopen Transcribe to "
             "run setup again. (From source: python -m backend.devsetup)")
-    if not models.present(models_root):
+    if not models.present(models_root, asr_model):
         raise PreflightError(
             "The speech model files are missing. Close and reopen Transcribe "
             "to run setup again. (From source: python -m backend.devsetup)")
@@ -218,19 +221,21 @@ def _event(line):
 
 
 def run_job(*, mode, audio, out_dir, venv_dir, code_dir, models_root, ffmpeg,
-            supervisor: procs.Supervisor, progress_cb, log_path=None,
-            hf_token=None, hf_home=None) -> dict:
+            asr_model, supervisor: procs.Supervisor, progress_cb,
+            log_path=None, hf_token=None, hf_home=None) -> dict:
     """Transcribe with one runner process for the whole job, then write the
     transcript into out_dir. code_dir holds the backend package the runner
-    imports; hf_token is needed for mono only; hf_home is where the runner's
-    Hugging Face downloads go. Raises procs.Cancelled, PreflightError,
-    RunnerError, or RuntimeError. Returns stats with output_path."""
+    imports; asr_model is a backend.models.AsrModel; hf_token is needed for
+    mono only; hf_home is where the runner's Hugging Face downloads go.
+    Raises procs.Cancelled, PreflightError, RunnerError, or RuntimeError.
+    Returns stats with output_path."""
     tracks = [Path(p) for p in (audio or [])]
     if not tracks:
         raise RuntimeError("No audio files were given.")
     if mode == "mono" and len(tracks) != 1:
         raise RuntimeError("A mixed recording is exactly one file.")
-    preflight(mode, venv_dir, models_root, ffmpeg, hf_token)
+    preflight(mode, venv_dir, models_root, ffmpeg, hf_token,
+              asr_model=asr_model)
     env = build_env()
     env.pop("HF_TOKEN", None)           # only the token passed in, only for mono
     if mode == "mono":
@@ -273,7 +278,8 @@ def run_job(*, mode, audio, out_dir, venv_dir, code_dir, models_root, ffmpeg,
     work = Path(tempfile.mkdtemp(prefix="transcribe-"))
     try:
         rc = supervisor.run(
-            runner_cmd(venv_dir, mode, tracks, work, models_root, ffmpeg),
+            runner_cmd(venv_dir, mode, tracks, work, models_root, ffmpeg,
+                       asr_model),
             cwd=Path(code_dir), env=env, on_stdout=on_stdout, sink=sink)
         if state["error"]:
             raise RunnerError(*state["error"])
@@ -294,7 +300,7 @@ def run_job(*, mode, audio, out_dir, venv_dir, code_dir, models_root, ffmpeg,
     if mode == "mono":
         text, stats = _T.build_transcript(
             per_track[0], language="en", source_name=tracks[0].name,
-            mode="mono", duration=duration)
+            mode="mono", duration=duration, asr=asr_model.label)
         stats["output_path"] = str(write_transcript(out_dir, tracks[0].stem,
                                                     text))
         return stats

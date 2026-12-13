@@ -1,8 +1,9 @@
-"""Prepare a source checkout to transcribe: download the pinned speech models
-and the pinned ffmpeg into the repo (models\\ and runtime\\, both gitignored),
-the same files first-run setup installs for the exe. run.cmd runs it before
-every launch, and whatever is already there is skipped. It needs only the
-standard library, so either environment can run it:
+"""Prepare a source checkout to transcribe: download every pinned speech
+model, whichever one settings.json picks, and the pinned ffmpeg into the repo
+(models\\ and runtime\\, both gitignored), the files first-run setup installs
+for the exe. run.cmd runs it before every launch, and whatever is already
+there is skipped. It needs only the standard library, so either environment
+can run it:
 
     .venv-build\\Scripts\\python.exe -m backend.devsetup
 """
@@ -19,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def main() -> int:
     layout = firstrun.Layout(ROOT, ROOT)
-    models.fetch(layout.models, on_file=lambda spec, name: print(
+    models.fetch(layout.models, models.ALL, on_file=lambda spec, name: print(
         f"{spec.name}: {name}", flush=True))
     if not layout.ffmpeg_exe.exists():
         print("ffmpeg", flush=True)

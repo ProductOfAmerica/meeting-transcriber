@@ -13,6 +13,9 @@ import pytest
 from backend import fetch, fsutil, models
 from backend import firstrun as F
 
+PARAKEET = models.ASR_MODELS["parakeet-tdt-0.6b-v2"]
+COHERE = models.ASR_MODELS["cohere-transcribe-2.0"]
+
 
 # --- app_home ----------------------------------------------------------
 
@@ -87,11 +90,14 @@ def test_env_key_ignores_lock_line_endings(tmp_path):
 
 def test_ready_needs_every_piece(tmp_path):
     layout = F.Layout(tmp_path / "home", _bundle(tmp_path))
-    assert not layout.ready()
+    assert not layout.ready(PARAKEET) and not layout.installed()
     _complete(layout)
-    assert layout.ready()
+    assert layout.ready(PARAKEET) and layout.ready(COHERE)
+    models.COHERE.dir(layout.models).rmdir()     # settings name another model
+    assert layout.ready(PARAKEET) and not layout.ready(COHERE)
+    assert layout.installed()
     (layout.env / ".ready").unlink()                   # cancelled or half install
-    assert not layout.ready()
+    assert not layout.ready(PARAKEET) and not layout.installed()
 
 
 def test_missing_lock_is_an_oserror(tmp_path):
@@ -191,8 +197,21 @@ def test_collect_garbage_removes_only_stale_keyed_and_legacy(tmp_path):
     assert sorted(removed) == sorted(old + [home / "requirements.txt"])
     assert all(not p.exists() for p in removed)
     assert all(p.exists() for p in unrelated)
-    assert layout.ready()
+    assert layout.ready(PARAKEET) and layout.ready(COHERE)
     assert not any((home / "trash").iterdir())
+
+
+def test_collect_garbage_keeps_a_current_models_unfinished_download(
+        tmp_path):
+    layout = F.Layout(tmp_path / "home", _bundle(tmp_path))
+    _complete(layout)
+    part = models.COHERE.partial(layout.models) / "model.safetensors.part"
+    part.parent.mkdir(parents=True)
+    part.write_bytes(b"x")
+    F.collect_garbage(layout)
+    assert part.is_file()
+    F.collect_garbage(layout, partials=False)       # setup finished
+    assert not part.parent.exists()
 
 
 def test_collect_garbage_on_a_fresh_home_is_a_no_op(tmp_path):
@@ -252,17 +271,31 @@ def test_check_gpu_without_driver_or_on_failure():
         F.check_gpu(_smi("garbage\n"))
 
 
+def test_list_gpus_has_no_floors_and_check_gpu_does():
+    smi = _smi("NVIDIA GeForce GTX 1080, 6.1, 8192, 610.88\n")
+    assert F.list_gpus(smi)[0]["compute"] == (6, 1)
+    with pytest.raises(F.SetupError):
+        F.check_gpu(smi)
+
+
 # --- free space -------------------------------------------------------------
+
 
 def test_space_needed_follows_what_is_missing(tmp_path):
     layout = F.Layout(tmp_path / "home", _bundle(tmp_path))
-    fresh = F.space_needed(layout)
+    fresh = F.space_needed(layout, PARAKEET)        # its models fit in
     assert fresh == int(F._SPACE_ENV + F._SPACE_RUNTIME + F._SPACE_MARGIN)
+    cohere = models.COHERE.size + models.SILERO.size
+    assert F.space_needed(layout, COHERE) == int(   # its models don't
+        F._SPACE_ENV_KEPT + cohere + F._SPACE_RUNTIME + F._SPACE_MARGIN)
     _complete(layout)
-    assert F.space_needed(layout) == 0
+    assert F.space_needed(layout, PARAKEET) == 0
     for spec in models.ALL:
         spec.dir(layout.models).rmdir()            # environment done, models not
-    assert F.space_needed(layout) == int(F._SPACE_MODELS + F._SPACE_MARGIN)
+    assert F.space_needed(layout, PARAKEET) == int(
+        models.PARAKEET.size + models.SILERO.size + F._SPACE_MARGIN)
+    assert F.space_needed(layout, COHERE) == int(
+        models.COHERE.size + models.SILERO.size + F._SPACE_MARGIN)
 
 
 def test_check_space_stops_early_on_a_full_drive(tmp_path):
@@ -271,9 +304,9 @@ def test_check_space_stops_early_on_a_full_drive(tmp_path):
     def disk(free):
         return lambda _path: SimpleNamespace(free=free)
     with pytest.raises(F.SetupError) as e:
-        F.check_space(layout, disk_usage=disk(5 * F._GIB))
+        F.check_space(layout, PARAKEET, disk_usage=disk(5 * F._GIB))
     assert "17 GB of free space" in str(e.value) and "5.0 GB" in str(e.value)
-    F.check_space(layout, disk_usage=disk(40 * F._GIB))
+    F.check_space(layout, PARAKEET, disk_usage=disk(40 * F._GIB))
 
 
 def test_check_space_measures_a_home_that_does_not_exist_yet(tmp_path):
@@ -283,7 +316,7 @@ def test_check_space_measures_a_home_that_does_not_exist_yet(tmp_path):
     def disk(path):
         seen.append(path)
         return SimpleNamespace(free=40 * F._GIB)
-    F.check_space(layout, disk_usage=disk)
+    F.check_space(layout, PARAKEET, disk_usage=disk)
     assert seen == [tmp_path]                    # the nearest folder that exists
     assert not (tmp_path / "LA").exists()        # asking created nothing
 

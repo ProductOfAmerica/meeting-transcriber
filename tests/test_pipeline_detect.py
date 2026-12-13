@@ -9,6 +9,8 @@ import pytest
 from backend import models, procs
 from backend import pipeline as P
 
+PARAKEET = models.ASR_MODELS["parakeet-tdt-0.6b-v2"]
+
 FAKE = str(Path(__file__).with_name("fake_runner.py"))
 
 
@@ -70,6 +72,7 @@ def test_build_env_sets_child_vars_and_keeps_base():
     assert env["PYTHONUTF8"] == "1"         # child writes what we decode
     assert env["PYANNOTE_METRICS_ENABLED"] == "0"
     assert env["HF_HUB_DISABLE_TELEMETRY"] == "1"
+    assert env["USE_HUB_KERNELS"] == "NO"   # no downloaded kernels
 
 
 def test_derive_magic_from_mixed_file(tmp_path):
@@ -207,7 +210,7 @@ def _runtime(tmp_path, *, venv=True, ffmpeg=True, model_files=True):
 def test_preflight_missing_venv_points_at_setup(tmp_path):
     v, m, ff = _runtime(tmp_path, venv=False)
     with pytest.raises(P.PreflightError) as e:
-        P.preflight("pertrack", v, m, ff)
+        P.preflight("pertrack", v, m, ff, asr_model=PARAKEET)
     assert "isn't installed" in str(e.value)
     assert "%LOCALAPPDATA%" in str(e.value)
 
@@ -215,38 +218,38 @@ def test_preflight_missing_venv_points_at_setup(tmp_path):
 def test_preflight_missing_ffmpeg(tmp_path):
     v, m, ff = _runtime(tmp_path, ffmpeg=False)
     with pytest.raises(P.PreflightError) as e:
-        P.preflight("pertrack", v, m, ff)
+        P.preflight("pertrack", v, m, ff, asr_model=PARAKEET)
     assert "ffmpeg" in str(e.value)
     with pytest.raises(P.PreflightError):
-        P.preflight("pertrack", v, m, None)
+        P.preflight("pertrack", v, m, None, asr_model=PARAKEET)
 
 
 def test_preflight_missing_models(tmp_path):
     v, m, ff = _runtime(tmp_path, model_files=False)
     with pytest.raises(P.PreflightError) as e:
-        P.preflight("pertrack", v, m, ff)
+        P.preflight("pertrack", v, m, ff, asr_model=PARAKEET)
     assert "model" in str(e.value)
 
 
 def test_preflight_mono_needs_hf_token(tmp_path, monkeypatch):
     v, m, ff = _runtime(tmp_path)
     monkeypatch.setenv("HF_TOKEN", "hf_from_the_environment_is_not_used")
-    P.preflight("pertrack", v, m, ff)          # per-track never needs it
+    P.preflight("pertrack", v, m, ff, asr_model=PARAKEET)  # never needs it
     with pytest.raises(P.PreflightError) as e:
-        P.preflight("mono", v, m, ff)
+        P.preflight("mono", v, m, ff, asr_model=PARAKEET)
     assert "Hugging Face token" in str(e.value)
-    P.preflight("mono", v, m, ff, "hf_test")
+    P.preflight("mono", v, m, ff, "hf_test", asr_model=PARAKEET)
 
 
-def test_runner_cmd_lists_every_track_and_model_dirs(tmp_path):
+def test_runner_cmd_lists_every_track_and_the_model(tmp_path):
     cmd = P.runner_cmd(tmp_path / "venv", "pertrack",
                        [Path("a.m4a"), Path("b.m4a")], tmp_path / "out",
-                       tmp_path / "models", Path("ff.exe"))
+                       tmp_path / "models", Path("ff.exe"), PARAKEET)
     assert cmd[1:4] == ["-m", "backend.runner", "--mode"]
     assert [cmd[i + 1] for i, x in enumerate(cmd) if x == "--audio"] == [
         "a.m4a", "b.m4a"]
-    assert cmd[cmd.index("--asr-model-dir") + 1] == str(
-        models.PARAKEET.dir(tmp_path / "models"))
+    assert cmd[cmd.index("--models-root") + 1] == str(tmp_path / "models")
+    assert cmd[cmd.index("--asr-model") + 1] == PARAKEET.id
     assert cmd[cmd.index("--ffmpeg") + 1] == "ff.exe"
 
 
@@ -267,7 +270,8 @@ def job(tmp_path, monkeypatch):
     seen = {}
 
     def run(mode, supervisor=None, progress=None):
-        def fake_cmd(venv_dir, _mode, audio, out_dir, models_root, ffmpeg):
+        def fake_cmd(venv_dir, _mode, audio, out_dir, models_root, ffmpeg,
+                     asr_model):
             seen["work"] = Path(out_dir)
             return [sys.executable, FAKE, mode, str(out_dir), str(len(audio))]
         monkeypatch.setattr(P, "runner_cmd", fake_cmd)
@@ -277,7 +281,7 @@ def job(tmp_path, monkeypatch):
             return P.run_job(
                 mode="pertrack", audio=sorted(rec.glob("*.m4a")),
                 out_dir=out, venv_dir=v, code_dir=tmp_path, models_root=m,
-                ffmpeg=ff, supervisor=sup, log_path=tmp_path / "run.log",
+                ffmpeg=ff, asr_model=PARAKEET, supervisor=sup, log_path=tmp_path / "run.log",
                 progress_cb=progress or (lambda *a: None))
         finally:
             sup.end()
@@ -375,7 +379,7 @@ def test_run_job_mono_writes_diarized_transcript(tmp_path, monkeypatch):
     try:
         stats = P.run_job(mode="mono", audio=[rec], out_dir=out, venv_dir=v,
                           code_dir=tmp_path, models_root=m, ffmpeg=ff,
-                          supervisor=sup, hf_token="hf_test",
+                          asr_model=PARAKEET, supervisor=sup, hf_token="hf_test",
                           hf_home=tmp_path / "hf",
                           log_path=tmp_path / "run.log",
                           progress_cb=lambda *a: None)
@@ -388,6 +392,7 @@ def test_run_job_mono_writes_diarized_transcript(tmp_path, monkeypatch):
     assert "Source: Recording.wav" in text           # real extension
     assert "SPEAKER_00: Morning all." in text
     assert "SPEAKER_01: Hi." in text
+    assert "Transcribed with NVIDIA Parakeet TDT 0.6B v2; speakers" in text
     assert stats["speakers"] == ["SPEAKER_00", "SPEAKER_01"]
 
 
@@ -396,7 +401,7 @@ def test_run_job_mono_takes_one_file(tmp_path):
         P.run_job(mode="mono", audio=[tmp_path / "a", tmp_path / "b"],
                   out_dir=tmp_path, venv_dir=tmp_path, code_dir=tmp_path,
                   models_root=tmp_path, ffmpeg=None,
-                  supervisor=procs.Supervisor(),
+                  asr_model=PARAKEET, supervisor=procs.Supervisor(),
                   progress_cb=lambda *a: None)
 
 
@@ -405,4 +410,5 @@ def test_run_job_needs_audio(tmp_path):
         P.run_job(mode="pertrack", audio=[], out_dir=tmp_path,
                   venv_dir=tmp_path, code_dir=tmp_path,
                   models_root=tmp_path, ffmpeg=None,
-                  supervisor=procs.Supervisor(), progress_cb=lambda *a: None)
+                  asr_model=PARAKEET, supervisor=procs.Supervisor(),
+                  progress_cb=lambda *a: None)

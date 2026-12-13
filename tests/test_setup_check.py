@@ -8,13 +8,24 @@ def _frozen(monkeypatch, gpu=None, space=None):
     monkeypatch.setattr(app, "FROZEN", True)
     monkeypatch.setattr(app, "LAYOUT", object())
 
-    def check(exc):
+    def check(exc, result=None):
         def run(*_a, **_k):
             if exc:
                 raise exc
+            return result
         return run
-    monkeypatch.setattr(firstrun, "check_gpu", check(gpu))
+    monkeypatch.setattr(firstrun, "check_gpu", check(gpu, {
+        "name": "RTX", "compute": (8, 6), "vram_mib": 12288,
+        "driver": "580.00"}))
     monkeypatch.setattr(firstrun, "check_space", check(space))
+
+
+def test_source_runs_pick_a_model_without_setups_gpu_floors(monkeypatch):
+    monkeypatch.setattr(firstrun, "check_gpu", lambda: 1 / 0)
+    monkeypatch.setattr(firstrun, "list_gpus", lambda: [
+        {"name": "A", "compute": (6, 1), "vram_mib": 4096, "driver": "1"},
+        {"name": "B", "compute": (8, 6), "vram_mib": 4096, "driver": "1"}])
+    assert app.Api()._asr_model().id == "cohere-transcribe-2.0"
 
 
 def test_source_runs_never_see_the_installer():

@@ -121,7 +121,7 @@
       "Meeting transcript", "Source: " + source, "Duration: " + duration,
       "Language: en",
       `Speakers (${present.length}): ${present.join(", ")}`,
-      mixed ? "Transcribed with NVIDIA Parakeet TDT 0.6B v2; speakers "
+      mixed ? "Transcribed with Cohere Transcribe 2.0; speakers "
         + "diarized automatically with pyannote speaker-diarization-"
         + "community-1. Turns rebuilt from word-level speaker labels; labels "
         + "are machine-assigned and may occasionally be wrong, treat them as "
