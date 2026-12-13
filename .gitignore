@@ -1,12 +1,11 @@
-venv/
 .venv-build/
+.speech-pytest/
 .superpowers/
 .codex-prompt.txt
 .codex-err.txt
 __pycache__/
 *.pyc
 .pytest_cache/
-/settings.json
 *.transcript.txt
 audio*.json
 audio*.srt
@@ -16,8 +15,3 @@ audio*.txt
 build/
 dist/
 /Transcribe.exe
-transcribe-app-error.log
-models/
-logs/
-runtime/
-hf/

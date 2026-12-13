@@ -1,6 +1,6 @@
 ---
 name: run-transcribe
-description: Start, drive and close the Transcribe window from a tool, test the exe in a throwaway install, or check the speech engine on the GPU. Use when running the app, testing the UI in the real window, confirming a change in the real app, or after changing requirements.lock or backend\runner.py.
+description: Start, drive and close the Transcribe window from a tool, test the exe, or check the speech engine on the GPU. Use when running the app, testing the UI in the real window, confirming a change in the real app, or after changing requirements.lock or backend\runner.py.
 ---
 
 # Run and check Transcribe
@@ -32,16 +32,17 @@ Start the app in the background; the command runs until the window closes:
 `http://127.0.0.1:9222/json/list` then gives the page's WebSocket URL. This
 launcher skips `backend\bootstrap.py` and its single-instance check.
 
-## Test the exe in a throwaway install
+## Test the exe
 
-`backend\firstrun.py` reads `LOCALAPPDATA`, so point it at an empty folder:
+The exe and source runs share one install, `%LOCALAPPDATA%\Transcribe`; test
+against it, never a second one (CLAUDE.md, UI tests):
 
 ```powershell
-New-Item -ItemType Directory "$env:TEMP\transcribe-home" | Out-Null; $env:LOCALAPPDATA = "$env:TEMP\transcribe-home"; Start-Process .\Transcribe.exe
+Start-Process .\Transcribe.exe
 ```
 
-Delete the folder afterwards. Windows adds empty `Microsoft\Windows\Caches`
-folders to it even when the app writes nothing.
+If the build changed `requirements.lock` or a model, the window shows the
+setup screen and Install downloads only what changed.
 
 ## Close the window
 
@@ -64,12 +65,14 @@ Afterwards no `%TEMP%\tmp*` folder with an `EBWebView` inside should be new.
 
 ## Check the speech engine on the GPU
 
-Transcribe the test clip through `venv\` with every model in
-`backend\models.py`, as setup's own check does with the one it picks (about
-25 s here for both):
+Transcribe the test clip through the installed speech environment with every
+model in `backend\models.py` that is installed, as setup's own check does
+with the one it picks (about 15 s here for Cohere). Setup downloads only the
+model a PC uses; to check another, pick it with `asr_model` in
+`%LOCALAPPDATA%\Transcribe\settings.json` and press Install:
 
 ```powershell
-.venv-build\Scripts\python.exe -c "import tempfile; from backend import firstrun, models, pipeline, procs; d = tempfile.TemporaryDirectory(); s = procs.Supervisor(); s.begin(); [print(m.id, open(pipeline.run_job(mode='pertrack', audio=['backend/assets/smoke.wav'], out_dir=d.name, venv_dir='venv', code_dir='.', models_root='models', ffmpeg=firstrun.ffmpeg_dir('.') / 'ffmpeg.exe', asr_model=m, supervisor=s, progress_cb=print)['output_path'], encoding='utf-8').read()) for m in models.ASR_MODELS.values()]"
+.venv-build\Scripts\python.exe -c "import tempfile; from backend import firstrun, models, pipeline, procs; d = tempfile.TemporaryDirectory(); s = procs.Supervisor(); s.begin(); L = firstrun.Layout(firstrun.app_home(), '.'); [print(m.id, open(pipeline.run_job(mode='pertrack', audio=['backend/assets/smoke.wav'], out_dir=d.name, venv_dir=L.env, code_dir='.', models_root=L.models, ffmpeg=L.ffmpeg_exe, asr_model=m, supervisor=s, progress_cb=print)['output_path'], encoding='utf-8').read()) for m in models.ASR_MODELS.values() if models.present(L.models, m)]"
 ```
 
 Each transcript should read "Alice was beginning to get very tired of sitting

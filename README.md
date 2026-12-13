@@ -194,38 +194,35 @@ On first use, `build.cmd` creates `.venv-build\` from the hashed
 repo root) and `dist\THIRD_PARTY_LICENSES.txt`. The exe installs its runtime
 on first run, like a release build.
 
-**Run from source.** For development. Needs the same Python, a supported GPU
-and about 15 GB of disk space.
+**Run from source.** For development. Needs the same Python and a supported
+GPU.
 
 ```powershell
 .\run.cmd
 ```
 
-The first run sets up two environments and downloads the pinned models and
-ffmpeg into `models\` and `runtime\`, which takes several minutes; later runs
-start right away. The window runs from `.venv-build\`, with the packages the
-exe bundles. The speech engine runs from `venv\`, installed from
-`requirements.lock` the way the exe's setup installs it. `run.cmd` rebuilds
-`venv\` whenever `requirements.lock` changes, so don't install anything else
-into it.
-
-A source run keeps `settings.json`, `logs\`, `hf\` and
-`transcribe-app-error.log` in the checkout instead of
-`%LOCALAPPDATA%\Transcribe`. To see the app's console output, start it with
-`.venv-build\Scripts\python.exe -m backend.bootstrap` instead.
+The window runs from `.venv-build\`, with the packages the exe bundles. The
+speech engine, its models and ffmpeg come from the install in
+`%LOCALAPPDATA%\Transcribe`, the same one the exe uses, so nothing is
+downloaded twice: if it's missing, or `requirements.lock` has changed, the
+window shows the exe's setup screen. Settings, logs and
+`transcribe-app-error.log` are shared with the exe too. To see the app's
+console output, start it with `.venv-build\Scripts\python.exe -m backend.bootstrap`
+instead.
 
 **Tests.**
 
 ```powershell
 .venv-build\Scripts\python.exe -m pytest -q
-venv\Scripts\python.exe -m pytest -q tests\test_api_guard.py
+.venv-build\Scripts\python.exe tests\speech.py -q tests\test_api_guard.py
 ```
 
 The tests need no GPU. `tests\test_api_guard.py` checks the pinned speech
-runtime's APIs, so it runs in `venv\` (once `run.cmd` has set it up) and is
-skipped in `.venv-build\`. The tests point the app's settings, logs, `hf\` and
-output folders at temporary folders, so they never touch a source run's files
-or your `Transcripts` folder.
+runtime's APIs, so `tests\speech.py` runs it in the installed speech
+environment, with pytest kept in `.speech-pytest\`; it is skipped in
+`.venv-build\`. The tests point the app's install, settings, logs, `hf\`
+and output folders at temporary folders, so they never touch your install or
+your `Transcripts` folder.
 
 </details>
 

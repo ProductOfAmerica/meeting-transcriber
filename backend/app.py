@@ -15,33 +15,25 @@ from . import appapi, firstrun, hftoken, models, pipeline, procs
 from .writeprobe import probe_writable, ProbeError
 
 FROZEN = getattr(sys, "frozen", False)
-if FROZEN:
-    # Thin launcher. The real install lives in a fixed per-user home,
-    # built on first run (backend.firstrun). The exe can sit anywhere
-    # (Downloads is fine): nothing is written next to it. ui/, backend/
-    # and requirements.lock are bundled under _MEIPASS.
-    ROOT = firstrun.app_home()
-    BUNDLE = Path(sys._MEIPASS)
-    UI = BUNDLE / "ui"
-    try:
-        LAYOUT = firstrun.Layout(ROOT, BUNDLE)
-    except OSError:                 # broken build: env_status reports it
-        LAYOUT = None
-    VENV = LAYOUT.env if LAYOUT else ROOT / "envs" / "missing"
-    CODE = LAYOUT.code if LAYOUT else ROOT / "code" / "missing"
-    MODELS = ROOT / "models"
-    FFMPEG = LAYOUT.ffmpeg_exe if LAYOUT else None
-else:
-    ROOT = Path(__file__).resolve().parent.parent
-    BUNDLE = ROOT
-    UI = ROOT / "ui"
+# One install per user, built by first-run setup (backend.firstrun) and
+# shared by the exe and source runs, so nothing is downloaded twice. The exe
+# can sit anywhere (Downloads is fine): nothing is written next to it. Its
+# ui/, backend/ and requirements.lock are bundled under _MEIPASS; a source
+# run's are the checkout.
+ROOT = firstrun.app_home()
+BUNDLE = (Path(sys._MEIPASS) if FROZEN
+          else Path(__file__).resolve().parent.parent)
+UI = BUNDLE / "ui"
+try:
+    LAYOUT = firstrun.Layout(ROOT, BUNDLE)
+except OSError:                     # broken build: env_status reports it
     LAYOUT = None
-    VENV = ROOT / "venv"
-    CODE = ROOT
-    MODELS = ROOT / "models"
-    # python -m backend.devsetup installs the pinned ffmpeg here; else PATH.
-    _pinned = firstrun.ffmpeg_dir(ROOT) / "ffmpeg.exe"
-    FFMPEG = _pinned if _pinned.exists() else None
+VENV = LAYOUT.env if LAYOUT else ROOT / "envs" / "missing"
+# The exe runs its installed copy of backend/; a source run, the checkout's.
+CODE = BUNDLE if not FROZEN else (
+    LAYOUT.code if LAYOUT else ROOT / "code" / "missing")
+MODELS = ROOT / "models"
+FFMPEG = LAYOUT.ffmpeg_exe if LAYOUT else None
 LOGS = ROOT / "logs"
 HF_HOME = ROOT / "hf"                   # speaker-model downloads, in the home
 SETTINGS = ROOT / "settings.json"
@@ -79,9 +71,7 @@ class Api:
         """The speech model jobs use: settings.json's asr_model, else the
         best one this PC's GPU runs. Raises firstrun.SetupError."""
         if self._gpu is None:
-            # Setup's GPU floors apply to the exe only (backend/firstrun.py).
-            self._gpu = (firstrun.check_gpu() if FROZEN else max(
-                firstrun.list_gpus(), key=lambda g: g["compute"]))
+            self._gpu = firstrun.check_gpu()
         return firstrun.choose_asr(self._settings.get("asr_model"), self._gpu)
 
     def _emit(self, channel, payload):
@@ -117,10 +107,6 @@ class Api:
         return Path(saved) if saved else OUT_DIR
 
     def env_status(self):
-        # Dev/source runs use the in-tree venv; never show the installer
-        # (run_job's preflight still backstops a missing dev venv).
-        if not FROZEN:
-            return {"ready": True}
         if LAYOUT is None:
             return {"ready": False,
                     "reason": "bundled requirements.lock missing"}
@@ -139,7 +125,7 @@ class Api:
         runs first (the GPU, its driver, free space), so a PC that can't
         run Transcribe hears why instead of getting a button that fails.
         {"reason": None} means setup can start."""
-        if not FROZEN or LAYOUT is None:
+        if LAYOUT is None:
             return {"reason": None}
         try:
             firstrun.check_space(LAYOUT, self._asr_model())

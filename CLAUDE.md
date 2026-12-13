@@ -16,9 +16,11 @@ crash.
 
 ## Commands
 
-- `.\run.cmd` runs the app from source: the window from `.venv-build\`, the
-  speech engine from `venv\`. It rebuilds `venv\` when `requirements.lock`
-  changes, so never `pip install` into `venv\` by hand, and run anything that
+- `.\run.cmd` runs the app from source: the window from `.venv-build\`; the
+  speech engine, models and ffmpeg from the one install in
+  `%LOCALAPPDATA%\Transcribe`, which the exe uses too. Setup builds it (the
+  window shows the setup screen when it's missing or `requirements.lock`
+  changed), so never `pip install` into it by hand, and run anything that
   imports pywebview (a test launcher, say) with `.venv-build\Scripts\python.exe`.
 - `.\build.cmd` builds `Transcribe.exe` (also copied to the repo root) and
   `dist\THIRD_PARTY_LICENSES.txt`; `.\build.cmd env` only prepares
@@ -50,13 +52,14 @@ crash.
 ## Tests
 
 - `.venv-build\Scripts\python.exe -m pytest -q` is the suite CI runs on every
-  push. It needs no GPU, and `tests\conftest.py` points the app's
+  push. It needs no GPU, and `tests\conftest.py` points the app's install,
   `settings.json`, `logs\`, `hf\` and transcripts folder at temporary paths.
 - Tests that need the speech runtime skip in `.venv-build\`, so CI never runs
   them. After changing `requirements.lock` or how `backend\runner.py` calls
   its libraries, run
-  `venv\Scripts\python.exe -m pytest -q tests\test_api_guard.py tests\test_runner.py`
-  (`.\run.cmd` builds `venv\`), then the GPU check in `run-transcribe`.
+  `.venv-build\Scripts\python.exe tests\speech.py -q tests\test_api_guard.py tests\test_runner.py`
+  (pytest in the installed speech environment), then the GPU check in
+  `run-transcribe`.
 - CI doesn't run the UI flows either. After changing `ui\`, run
   `.venv-build\Scripts\python.exe tests\ui\flows_setup.py` and
   `.venv-build\Scripts\python.exe tests\ui\flows_e2e.py` (headless Edge
@@ -73,9 +76,11 @@ crash.
   and the lock screen.
 - Drive the page over DevTools or UI Automation rather than the real mouse
   and keyboard. Say so first when a test has to move the pointer.
-- Test installs of the frozen exe go into a throwaway `LOCALAPPDATA`, deleted
-  afterwards; a fresh install needs about 16 GiB at its peak (see
-  `_SPACE_ENV` in `backendirstrun.py`).
+- Each downloaded item lives in one place, `%LOCALAPPDATA%\Transcribe`, for
+  the exe, source runs and tests alike. Test the exe against that install:
+  never a second, throwaway one, and never delete it to retest setup from
+  empty. A release that changes `requirements.lock` or a model makes setup
+  download only what changed.
 - Close test runs with the app's own Close button, so pywebview removes its
   temporary WebView2 profile; a forced kill leaves a `%TEMP%\tmp*` folder
   with an `EBWebView` inside.
@@ -85,5 +90,7 @@ crash.
 - Branch off `main`, push, and open a pull request; the user merges it.
   After a merge, sync `main` and delete the merged branch.
 - Tag a release only when the user says so. CI (`.github/workflows/release.yml`)
-  builds the tag and creates a draft release. Run the draft's exe through a
-  fresh install on a PC with an NVIDIA GPU; the user publishes it.
+  builds the tag and creates a draft release. Run the draft's exe on a PC
+  with an NVIDIA GPU, against the install in `%LOCALAPPDATA%\Transcribe`
+  (it sets up whatever the release changed), and check that it opens ready
+  and transcribes; the user publishes it.
