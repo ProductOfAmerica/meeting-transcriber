@@ -52,8 +52,12 @@ if errorlevel 1 goto :fail
 
 :build
 if /i "%~1"=="env" exit /b 0
-"%VPY%" -m PyInstaller Transcribe.spec --noconfirm --clean
+rem PyInstaller's intermediate files go to a temp folder, deleted once the
+rem build succeeds; a failed build keeps it, with warn-Transcribe.txt.
+set "WORK=%TEMP%\transcribe-pyinstaller"
+"%VPY%" -m PyInstaller Transcribe.spec --noconfirm --clean --workpath "%WORK%"
 if errorlevel 1 goto :fail
+rmdir /s /q "%WORK%"
 echo.
 echo Built: %~dp0dist\Transcribe.exe
 echo Ship that single file with dist\THIRD_PARTY_LICENSES.txt.

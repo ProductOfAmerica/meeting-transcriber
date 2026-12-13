@@ -12,5 +12,4 @@ audio*.srt
 audio*.vtt
 audio*.tsv
 audio*.txt
-build/
 dist/
