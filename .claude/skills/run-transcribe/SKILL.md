@@ -65,14 +65,13 @@ Afterwards no `%TEMP%\tmp*` folder with an `EBWebView` inside should be new.
 
 ## Check the speech engine on the GPU
 
-Transcribe the test clip through the installed speech environment with every
-model in `backend\models.py` that is installed, as setup's own check does
-with the one it picks:
+Transcribe the test clip through the installed speech environment with the
+model jobs use, as setup's own check does:
 
 ```powershell
-.venv-build\Scripts\python.exe -c "import tempfile; from backend import firstrun, models, pipeline, procs; d = tempfile.TemporaryDirectory(); s = procs.Supervisor(); s.begin(); L = firstrun.Layout(firstrun.app_home(), '.'); [print(m.id, open(pipeline.run_job(mode='pertrack', audio=['backend/assets/smoke.wav'], out_dir=d.name, venv_dir=L.env, code_dir='.', models_root=L.models, ffmpeg=L.ffmpeg_exe, asr_model=m, supervisor=s, progress_cb=print)['output_path'], encoding='utf-8').read()) for m in models.ASR_MODELS.values() if models.present(L.models, m)]"
+.venv-build\Scripts\python.exe -c "import tempfile; from backend import firstrun, models, pipeline, procs; d = tempfile.TemporaryDirectory(); s = procs.Supervisor(); s.begin(); L = firstrun.Layout(firstrun.app_home(), '.'); print(open(pipeline.run_job(mode='pertrack', audio=['backend/assets/smoke.wav'], out_dir=d.name, venv_dir=L.env, code_dir='.', models_root=L.models, ffmpeg=L.ffmpeg_exe, asr_model=models.ASR_MODEL, supervisor=s, progress_cb=print)['output_path'], encoding='utf-8').read())"
 ```
 
-Each transcript should read "Alice was beginning to get very tired of sitting
+The transcript should read "Alice was beginning to get very tired of sitting
 by her sister on the bank". This skips diarization, which needs a mixed
 recording and a Hugging Face token.

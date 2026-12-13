@@ -3,7 +3,7 @@ before it offers Install, whether setup's own first checks (the GPU, its
 driver, free space) would stop it, and why."""
 from types import SimpleNamespace
 
-from backend import app, firstrun
+from backend import app, firstrun, models
 
 
 def _setup_checks(monkeypatch, gpu=None, space=None):
@@ -54,3 +54,23 @@ def test_setup_quotes_the_free_space_its_check_needs(monkeypatch):
 def test_an_unexpected_failure_leaves_setup_to_report_it(monkeypatch):
     _setup_checks(monkeypatch, gpu=PermissionError("denied"))
     assert app.Api().setup_check() == {"reason": None}
+
+
+def test_launch_cleanup_keeps_an_older_model_until_this_one_is_in_place(
+        monkeypatch):
+    layout = app.LAYOUT                 # an empty home (tests/conftest.py)
+    for p in (layout.python_exe, layout.ffmpeg_exe, layout.venv_python,
+              layout.env / ".ready"):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"")
+    older = layout.models / "cohere-transcribe-2.0-e317dfd3fbb3"
+    older.mkdir(parents=True)
+    models.SILERO.dir(layout.models).mkdir()
+    monkeypatch.setattr(app, "FROZEN", True)
+    monkeypatch.setattr(app.threading, "Thread", lambda target, args, daemon:
+                        SimpleNamespace(start=lambda: target(*args)))
+    app._launch_housekeeping()          # updated exe, new model not set up
+    assert older.is_dir()
+    models.PARAKEET.dir(layout.models).mkdir()
+    app._launch_housekeeping()          # set up
+    assert not older.exists()

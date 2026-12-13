@@ -62,17 +62,17 @@ class Api:
         # Paths stay here: the page names no file for the backend to use.
         self._chosen = None         # the recording pick_input returned
         self._last_output = None    # the transcript the last job wrote
-        self._gpu = None            # the GPU _asr_model chose by, asked once
+        self._gpu = None            # check_gpu's answer, asked once
 
     def set_window(self, window):
         self._window = window
 
     def _asr_model(self):
-        """The speech model jobs use: settings.json's asr_model, else the
-        best one this PC's GPU runs. Raises firstrun.SetupError."""
+        """The speech model jobs use, once this PC's GPU passes setup's
+        check. Raises firstrun.SetupError."""
         if self._gpu is None:
             self._gpu = firstrun.check_gpu()
-        return firstrun.choose_asr(self._settings.get("asr_model"), self._gpu)
+        return models.ASR_MODEL
 
     def _emit(self, channel, payload):
         if self._window is not None:
@@ -158,8 +158,7 @@ class Api:
                         "This build of Transcribe is broken (the bundled "
                         "requirements.lock is missing).")
                 firstrun.bootstrap(
-                    LAYOUT, emit=emit, supervisor=self._jobs, sink=sink,
-                    asr_setting=self._settings.get("asr_model") or "")
+                    LAYOUT, emit=emit, supervisor=self._jobs, sink=sink)
                 self._emit("progress", {"mode": "setup", "stage": "ready"})
             except procs.Cancelled:
                 sink.note("setup cancelled")
@@ -352,13 +351,17 @@ class Api:
 
 def _launch_housekeeping():
     """Frozen only, once setup has finished: make sure this exe's runner code
-    is installed (a new exe may carry new code with the same lock), then
-    clear out folders from older builds in the background."""
+    is installed (a new exe may carry new code with the same lock), then,
+    once this build's speech model is in place too, clear out folders from
+    older builds in the background. Until then an older build's model stays,
+    so going back to that build downloads nothing; setup clears it out once
+    the new model passes its GPU test."""
     if not (FROZEN and LAYOUT is not None and LAYOUT.installed()):
         return
     firstrun.ensure_code(LAYOUT)
-    threading.Thread(target=firstrun.collect_garbage, args=(LAYOUT,),
-                     daemon=True).start()
+    if LAYOUT.ready(models.ASR_MODEL):
+        threading.Thread(target=firstrun.collect_garbage, args=(LAYOUT,),
+                         daemon=True).start()
 
 
 def _web_engine():

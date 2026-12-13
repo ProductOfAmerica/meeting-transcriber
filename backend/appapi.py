@@ -2,15 +2,15 @@
 without pywebview.
 
 settings.json is read-only from the app's side: there is no settings UI.
-A user can hand-edit it as an escape hatch: last_output_dir, or asr_model
-(an id from backend.models.ASR_MODELS; empty lets the GPU decide).
+A user can hand-edit it as an escape hatch: last_output_dir. Other keys
+are ignored, such as asr_model, which picked the speech model up to v0.3.1.
 """
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-DEFAULTS = {"last_output_dir": "", "asr_model": ""}
+DEFAULTS = {"last_output_dir": ""}
 
 
 def load_settings(path) -> dict:

@@ -513,18 +513,9 @@ def smoke_test(layout: Layout, asr_model, supervisor, sink) -> None:
 
 # --- the setup ---------------------------------------------------------------
 
-def choose_asr(setting, gpu) -> "models.AsrModel":
-    """models.choose_asr for a check_gpu() result, failing as setup does."""
-    try:
-        return models.choose_asr(setting, gpu["compute"])
-    except ValueError as exc:
-        raise SetupError(str(exc)) from None
-
-
-def bootstrap(layout: Layout, *, emit, supervisor, sink,
-              asr_setting="") -> None:
+def bootstrap(layout: Layout, *, emit, supervisor, sink) -> None:
     """Run the ordered setup phases. emit(phase, pct_or_None, msg_or_None)
-    drives the progress rows; asr_setting is settings.json's asr_model.
+    drives the progress rows.
     Restart-safe: an interrupted phase leaves only temp folders or an
     unmarked venv, which the next run discards, or a model's unfinished
     download, which the next run continues."""
@@ -537,7 +528,7 @@ def bootstrap(layout: Layout, *, emit, supervisor, sink,
 
     emit("gpu_check", None, "checking the GPU")
     gpu = check_gpu()
-    asr_model = choose_asr(asr_setting, gpu)
+    asr_model = models.ASR_MODEL
     sink.note(f"GPU: {gpu}; speech model: {asr_model.id}")
     ck()
 
@@ -600,6 +591,9 @@ def bootstrap(layout: Layout, *, emit, supervisor, sink,
     ck()
 
     emit("verify", None, "testing the GPU")
+    # An install that passed with an earlier model is not ready with this one
+    # until this test passes.
+    (layout.env / ".ready").unlink(missing_ok=True)
     smoke_test(layout, asr_model, supervisor, sink)
     (layout.env / ".ready").write_text(layout.env.name, encoding="utf-8")
     # This model's downloads finished; any left belong to a model dropped

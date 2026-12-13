@@ -280,6 +280,27 @@ def test_list_gpus_has_no_floors_and_check_gpu_does():
         F.check_gpu(smi)
 
 
+def test_an_install_is_not_ready_with_a_model_that_failed_its_gpu_test(
+        tmp_path, monkeypatch):
+    layout = F.Layout(tmp_path / "home", _bundle(tmp_path))
+    _complete(layout)           # passed setup with an earlier model
+    models.PARAKEET.dir(layout.models).rmdir()
+    monkeypatch.setattr(F, "check_gpu", lambda: {"compute": (8, 6)})
+    monkeypatch.setattr(F, "check_space", lambda *_a: None)
+    monkeypatch.setattr(models, "fetch", lambda root, specs, **_k: [
+        s.dir(root).mkdir(parents=True, exist_ok=True) for s in specs])
+
+    def smoke_test(*_a):
+        raise F.SetupError("The speech model did not start on the GPU.")
+    monkeypatch.setattr(F, "smoke_test", smoke_test)
+    with pytest.raises(F.SetupError):
+        F.bootstrap(layout, emit=lambda *_a: None,
+                    supervisor=SimpleNamespace(cancelled=False),
+                    sink=SimpleNamespace(note=lambda _m: None))
+    assert models.PARAKEET.dir(layout.models).is_dir()
+    assert not layout.ready(PARAKEET)
+
+
 # --- free space -------------------------------------------------------------
 
 

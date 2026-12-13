@@ -5,12 +5,10 @@ sibling folder, verifies every file, then renames the folder into place, so a
 model folder that exists is complete. The file lists are the files
 onnx-asr's loader opens, in fp32.
 
-ASR_MODELS lists the speech recognition models in order of preference; a
-job uses settings.json's asr_model, else the first one the GPU can run.
+ASR_MODEL is the speech recognition model every job uses.
 """
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -73,47 +71,24 @@ SILERO = ModelSpec(
 class AsrModel:
     """A speech recognition model: its pinned files and the backend.asr
     engine module that runs it, with that module's load() options."""
-    id: str                 # settings.json asr_model, backend.runner --asr-model
+    id: str                 # backend.runner --asr-model
     label: str              # how the transcript names it
     engine: str
     spec: ModelSpec
     options: tuple = ()     # ((name, value), ...)
-    min_compute: tuple = (7, 5)     # CUDA compute capability
 
 
-ASR_MODELS = {m.id: m for m in (
-    # Chosen over Cohere Transcribe 2.0 and Parakeet Unified 0.6B on a
-    # 71-minute call (2026-12-12): it writes the clean sentence where Cohere
-    # wrote each false start (87 immediate repeats against 196), and keeps
-    # hyphens and spelled-out numbers, which the user preferred.
-    AsrModel(id="parakeet-tdt-0.6b-v2", label="NVIDIA Parakeet TDT 0.6B v2",
-             engine="onnxasr", spec=PARAKEET,
-             options=(("name", "nemo-parakeet-tdt-0.6b-v2"),)),
-)}
+# Chosen over Cohere Transcribe 2.0 and Parakeet Unified 0.6B on a 71-minute
+# call (2026-12-12): it writes the clean sentence where Cohere wrote each false
+# start (87 immediate repeats against 196), and keeps hyphens and spelled-out
+# numbers, which the user preferred.
+ASR_MODEL = AsrModel(id="parakeet-tdt-0.6b-v2",
+                     label="NVIDIA Parakeet TDT 0.6B v2", engine="onnxasr",
+                     spec=PARAKEET,
+                     options=(("name", "nemo-parakeet-tdt-0.6b-v2"),))
 
-
-def choose_asr(setting, compute) -> AsrModel:
-    """The model a job uses: setting (settings.json's asr_model) if it is
-    set, else the first in ASR_MODELS a GPU of compute capability compute
-    (major, minor) can run. Raises ValueError for a setting that names no
-    model, or one this GPU can't run."""
-    if setting:
-        if not isinstance(setting, str) or setting not in ASR_MODELS:
-            raise ValueError(
-                "settings.json names an unknown speech model, "
-                f"{json.dumps(setting)}. "
-                "Use one of " + ", ".join(ASR_MODELS) + ", or remove "
-                "asr_model to let Transcribe choose.")
-        model = ASR_MODELS[setting]
-        if tuple(compute) < model.min_compute:
-            raise ValueError(
-                f"settings.json picks {model.label}, which this GPU (compute "
-                f"capability {compute[0]}.{compute[1]}) can't run: it needs "
-                f"{model.min_compute[0]}.{model.min_compute[1]} or newer. "
-                "Remove asr_model to let Transcribe choose.")
-        return model
-    return next(m for m in ASR_MODELS.values()
-                if tuple(compute) >= m.min_compute)
+# Every speech model by id: what backend.runner --asr-model accepts.
+ASR_MODELS = {m.id: m for m in (ASR_MODEL,)}
 
 
 def specs(asr_model) -> tuple:

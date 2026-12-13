@@ -22,10 +22,6 @@ class NoCuda(Exception):
     """The speech model could not run on the GPU."""
 
 
-class Unsupported(Exception):
-    """This GPU can't run the chosen speech model; the message says why."""
-
-
 def load(model, models_root):
     """The engine for model (a backend.models.AsrModel) from its folder."""
     engine = importlib.import_module(f"{__name__}.{model.engine}")
