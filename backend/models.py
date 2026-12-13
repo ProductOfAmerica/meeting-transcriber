@@ -4,8 +4,7 @@ Import-safe. `fetch(root, ...)` downloads each model into a temporary
 sibling folder, verifies every file, then renames the folder into place, so a
 model folder that exists is complete. The file lists are the files each
 model's loader opens: onnx-asr's in fp32, and transformers' for Cohere
-(traced, then loaded from a folder holding only those). From source, python
--m backend.devsetup fetches them into the repo.
+(traced, then loaded from a folder holding only those).
 
 ASR_MODELS lists the speech recognition models in order of preference; a
 job uses settings.json's asr_model, else the first one the GPU can run.

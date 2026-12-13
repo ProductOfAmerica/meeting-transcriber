@@ -2,17 +2,12 @@
 from __future__ import annotations
 
 import ctypes
-import sys
 import traceback
 from ctypes import wintypes
-from pathlib import Path
 
-if getattr(sys, "frozen", False):
-    from backend.firstrun import app_home   # import-safe (no I/O)
-    _ROOT = app_home()
-else:
-    _ROOT = Path(__file__).resolve().parent.parent
-LOG = _ROOT / "transcribe-app-error.log"
+from backend.firstrun import app_home      # import-safe (no I/O)
+
+LOG = app_home() / "transcribe-app-error.log"
 _MUTEX_NAME = "Local\\Transcribe.SingleInstance"
 _ERROR_ALREADY_EXISTS = 183
 

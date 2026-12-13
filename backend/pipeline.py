@@ -177,11 +177,11 @@ def preflight(mode, venv_dir, models_root, ffmpeg, hf_token=None, *,
             "ffmpeg is missing. It is normally installed automatically the "
             "first time you run Transcribe. To repair, delete the "
             "Transcribe folder in %LOCALAPPDATA% and reopen Transcribe to "
-            "run setup again. (From source: python -m backend.devsetup)")
+            "run setup again.")
     if not models.present(models_root, asr_model):
         raise PreflightError(
             "The speech model files are missing. Close and reopen Transcribe "
-            "to run setup again. (From source: python -m backend.devsetup)")
+            "to run setup again.")
     if mode == "mono" and not hf_token:
         raise PreflightError(
             "Mixed recordings need a Hugging Face token for speaker "
