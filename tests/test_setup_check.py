@@ -73,6 +73,7 @@ def test_launch_cleanup_keeps_an_older_model_until_this_one_passed_setup(
                         SimpleNamespace(start=lambda: target(*args)))
     app._launch_housekeeping()          # updated exe, not set up yet
     assert older.is_dir()
-    (layout.env / ".ready").write_text(models.ASR_MODEL.id, encoding="utf-8")
+    (layout.env / ".ready").write_text(
+        models.ASR_MODEL.spec.dir(layout.models).name, encoding="utf-8")
     app._launch_housekeeping()          # set up
     assert not older.exists()

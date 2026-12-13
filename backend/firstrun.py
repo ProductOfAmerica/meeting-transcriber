@@ -13,7 +13,8 @@ runs stale code or a mismatched environment:
       code/<key>/backend/         runner code copied out of this exe
       envs/<key>/                 venv built from requirements.lock;
                                   .installed after pip, .ready after the
-                                  GPU test, naming the model it passed with
+                                  GPU test, naming the model folder it
+                                  passed with
       runtime/python-<key>/       pinned portable CPython 3.11
       runtime/ffmpeg-<key>/       pinned static ffmpeg
       models/<name>-<revision>/   pinned speech models (backend.models)
@@ -197,8 +198,8 @@ class Layout:
         test in this environment. Up to v0.3.1, .ready named the
         environment, whichever model had passed."""
         return (self.installed() and models.present(self.models, asr_model)
-                and (self.env / ".ready").read_text(
-                    encoding="utf-8").strip() == asr_model.id)
+                and (self.env / ".ready").read_text(encoding="utf-8").strip()
+                == asr_model.spec.dir(self.models).name)
 
 
 # --- folders ---------------------------------------------------------------
@@ -596,7 +597,8 @@ def bootstrap(layout: Layout, *, emit, supervisor, sink) -> None:
 
     emit("verify", None, "testing the GPU")
     smoke_test(layout, asr_model, supervisor, sink)
-    (layout.env / ".ready").write_text(asr_model.id, encoding="utf-8")
+    (layout.env / ".ready").write_text(asr_model.spec.dir(layout.models).name,
+                                       encoding="utf-8")
     # This model's downloads finished; any left belong to a model dropped
     # before its download completed.
     collect_garbage(layout, sink.note, partials=False)

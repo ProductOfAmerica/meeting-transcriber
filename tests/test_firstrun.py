@@ -65,7 +65,8 @@ def _complete(layout):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(b"")
     (layout.env / ".installed").write_text("x", encoding="utf-8")
-    (layout.env / ".ready").write_text(models.ASR_MODEL.id, encoding="utf-8")
+    (layout.env / ".ready").write_text(
+        models.ASR_MODEL.spec.dir(layout.models).name, encoding="utf-8")
     for spec in models.ALL:
         spec.dir(layout.models).mkdir(parents=True, exist_ok=True)
     F.ensure_code(layout)
@@ -282,9 +283,10 @@ def test_list_gpus_has_no_floors_and_check_gpu_does():
 
 def _upgrade(layout, monkeypatch, smoke_test):
     """Run setup on an install a build up to v0.3.1 set up with another
-    model: its .ready names the environment."""
+    model: its .ready names the environment, and Parakeet isn't there."""
     _complete(layout)
     (layout.env / ".ready").write_text(layout.env.name, encoding="utf-8")
+    models.PARAKEET.dir(layout.models).rmdir()
     older = layout.models / "cohere-transcribe-2.0-e317dfd3fbb3"
     older.mkdir()
     monkeypatch.setattr(F, "check_gpu", lambda: {"compute": (8, 6)})
@@ -301,8 +303,10 @@ def _upgrade(layout, monkeypatch, smoke_test):
 def test_a_model_is_ready_only_once_it_passed_the_gpu_test_here(tmp_path):
     layout = F.Layout(tmp_path / "home", _bundle(tmp_path))
     _complete(layout)
-    (layout.env / ".ready").write_text(layout.env.name, encoding="utf-8")
-    assert layout.installed() and not layout.ready(PARAKEET)
+    for other in (layout.env.name,                   # up to v0.3.1
+                  "parakeet-tdt-0.6b-v2-000000000000"):  # another revision
+        (layout.env / ".ready").write_text(other, encoding="utf-8")
+        assert layout.installed() and not layout.ready(PARAKEET)
 
 
 def test_a_passing_upgrade_is_ready_and_clears_the_older_model(
