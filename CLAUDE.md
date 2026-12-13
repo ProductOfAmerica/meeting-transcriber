@@ -74,8 +74,8 @@ crash.
 - Drive the page over DevTools or UI Automation rather than the real mouse
   and keyboard. Say so first when a test has to move the pointer.
 - Test installs of the frozen exe go into a throwaway `LOCALAPPDATA`, deleted
-  afterwards; a fresh install used about 16 GB at its peak (measured
-  2026-09-26).
+  afterwards; a fresh install needs about 16 GiB at its peak (see
+  `_SPACE_ENV` in `backendirstrun.py`).
 - Close test runs with the app's own Close button, so pywebview removes its
   temporary WebView2 profile; a forced kill leaves a `%TEMP%\tmp*` folder
   with an `EBWebView` inside.

@@ -20,13 +20,14 @@ Ready to paste into an LLM. Your audio never leaves your PC.
 
 1. **Choose a recording.** Any recording in a Zoom meeting folder, or a single
    audio or video file.
-2. **Transcribe.** NVIDIA's Parakeet TDT 0.6B v2 model (English) writes down
-   every word on your GPU, and every line is labeled with its speaker.
+2. **Transcribe.** Cohere Transcribe 2.0 (English) writes down every word on
+   your GPU, and every line is labeled with its speaker. GTX 16 and RTX 20
+   series GPUs use NVIDIA's Parakeet TDT 0.6B v2 instead.
 3. **Copy.** The transcript is saved as a text file, and **Copy transcript**
    puts it on the clipboard, ready for your LLM.
 
-Everything runs on your own PC and NVIDIA GPU: speech recognition through ONNX
-Runtime, and speaker detection for mixed recordings with pyannote's
+Everything runs on your own PC and NVIDIA GPU: speech recognition through
+PyTorch and ONNX Runtime, and speaker detection for mixed recordings with pyannote's
 speaker-diarization-community-1.
 
 ## Get started
@@ -52,7 +53,7 @@ Transcripts are saved to `C:\Users\<you>\Transcripts` as
   memory and driver 525 or newer. There is no CPU mode, and 4 GB cards (such
   as the GTX 1650 or many laptop RTX 2050 and 3050 models) and GTX 10 series
   or older cards are not supported.
-- **About 17 GB of free disk space** during setup, about 11 GB once installed.
+- **About 18 GB of free disk space** during setup, about 12 GB once installed.
 - **An internet connection** for the first-time setup.
 - **No administrator rights.** Everything installs into your user profile.
 
@@ -115,17 +116,31 @@ Put `{"last_output_dir": "D:\\Transcripts"}` in
 </details>
 
 <details>
+<summary><b>Choosing the speech model</b></summary>
+<br>
+
+Transcribe uses Cohere Transcribe 2.0 on RTX 30 series GPUs and newer, and
+NVIDIA's Parakeet TDT 0.6B v2 on GTX 16 and RTX 20 series GPUs, which can't
+run Cohere Transcribe. To choose, put `{"asr_model": "parakeet-tdt-0.6b-v2"}`
+or `{"asr_model": "cohere-transcribe-2.0"}` in
+`%LOCALAPPDATA%\Transcribe\settings.json` and start Transcribe again. If the
+model isn't downloaded yet, setup runs again to download it.
+
+</details>
+
+<details>
 <summary><b>What gets installed, and uninstalling</b></summary>
 <br>
 
 Everything goes under `%LOCALAPPDATA%\Transcribe`:
 
 - `runtime\`: a portable Python and ffmpeg
-- `envs\`: the Python environment with the speech runtime (PyTorch, ONNX
-  Runtime, pyannote), installed from `requirements.lock` with every package
+- `envs\`: the Python environment with the speech runtime (PyTorch,
+  transformers, ONNX Runtime, pyannote), installed from `requirements.lock` with every package
   checked against its pinned hash
-- `models\`: the Parakeet and Silero VAD models (about 2.3 GB), checked
-  against pinned hashes
+- `models\`: the speech models, checked against pinned hashes: Cohere
+  Transcribe and Silero VAD (about 4 GB), or Parakeet and Silero VAD on GTX 16
+  and RTX 20 series GPUs (about 2.3 GB)
 - `hf\`: the speaker model, after the first mixed recording
 - `code\` and `logs\`
 
@@ -180,7 +195,7 @@ repo root) and `dist\THIRD_PARTY_LICENSES.txt`. The exe installs its runtime
 on first run, like a release build.
 
 **Run from source.** For development. Needs the same Python, a supported GPU
-and about 11 GB of disk space.
+and about 15 GB of disk space.
 
 ```powershell
 .\run.cmd

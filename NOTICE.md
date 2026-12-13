@@ -33,7 +33,7 @@ them.
 |---|---|---|
 | Portable CPython 3.11 | [astral-sh/python-build-standalone](https://github.com/astral-sh/python-build-standalone) | PSF-2.0, plus the licenses of its bundled components |
 | ffmpeg 8.1.1, static "essentials" build | [GyanD/codexffmpeg](https://github.com/GyanD/codexffmpeg) | GPL-3.0 |
-| The Python packages pinned in `requirements.lock` | PyPI and the PyTorch package index | Each under its own license. The top-level ones: onnx-asr (MIT), onnxruntime-gpu (MIT), torch and torchcodec (BSD-3-Clause), torchaudio (BSD-2-Clause), pyannote.audio (MIT), huggingface_hub (Apache-2.0) |
+| The Python packages pinned in `requirements.lock` | PyPI and the PyTorch package index | Each under its own license. The top-level ones: onnx-asr (MIT), onnxruntime-gpu (MIT), torch and torchcodec (BSD-3-Clause), torchaudio (BSD-2-Clause), pyannote.audio (MIT), transformers (Apache-2.0), huggingface_hub (Apache-2.0) |
 
 ffmpeg runs as a separate program and is not linked into Transcribe; the GPL
 applies to ffmpeg itself (source: https://www.gyan.dev/ffmpeg/builds/ and
@@ -42,6 +42,10 @@ sha256 hashes are in `backend/firstrun.py`.
 
 ## Models
 
+- **Cohere Transcribe 2.0** by Cohere Labs
+  (https://huggingface.co/CohereLabs/cohere-transcribe-2.0), licensed under
+  Apache 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Setup downloads
+  it from that page and Transcribe uses it unmodified.
 - **Parakeet TDT 0.6B v2** by NVIDIA
   (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), licensed under
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Setup downloads

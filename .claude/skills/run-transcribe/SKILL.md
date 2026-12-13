@@ -5,7 +5,8 @@ description: Start, drive and close the Transcribe window from a tool, test the 
 
 # Run and check Transcribe
 
-PowerShell commands, run from the repo root, each checked on 2026-09-27.
+PowerShell commands, run from the repo root, each checked on 2026-09-27 (the
+GPU check on 2026-12-12).
 The rules in CLAUDE.md's UI tests section apply throughout.
 
 ## Start the app from a tool
@@ -63,13 +64,14 @@ Afterwards no `%TEMP%\tmp*` folder with an `EBWebView` inside should be new.
 
 ## Check the speech engine on the GPU
 
-Transcribe the test clip through `venv\`, as setup's own check does (about
-5 s here):
+Transcribe the test clip through `venv\` with every model in
+`backend\models.py`, as setup's own check does with the one it picks (about
+25 s here for both):
 
 ```powershell
-.venv-build\Scripts\python.exe -c "import tempfile; from backend import firstrun, pipeline, procs; d = tempfile.TemporaryDirectory(); s = procs.Supervisor(); s.begin(); r = pipeline.run_job(mode='pertrack', audio=['backend/assets/smoke.wav'], out_dir=d.name, venv_dir='venv', code_dir='.', models_root='models', ffmpeg=firstrun.ffmpeg_dir('.') / 'ffmpeg.exe', supervisor=s, progress_cb=print); print(open(r['output_path'], encoding='utf-8').read())"
+.venv-build\Scripts\python.exe -c "import tempfile; from backend import firstrun, models, pipeline, procs; d = tempfile.TemporaryDirectory(); s = procs.Supervisor(); s.begin(); [print(m.id, open(pipeline.run_job(mode='pertrack', audio=['backend/assets/smoke.wav'], out_dir=d.name, venv_dir='venv', code_dir='.', models_root='models', ffmpeg=firstrun.ffmpeg_dir('.') / 'ffmpeg.exe', asr_model=m, supervisor=s, progress_cb=print)['output_path'], encoding='utf-8').read()) for m in models.ASR_MODELS.values()]"
 ```
 
-The transcript should read "Alice was beginning to get very tired of sitting
+Each transcript should read "Alice was beginning to get very tired of sitting
 by her sister on the bank". This skips diarization, which needs a mixed
 recording and a Hugging Face token.

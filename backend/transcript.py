@@ -183,9 +183,10 @@ def merge_tracks(tracks) -> list:
     return [w for _at, w in merged]
 
 
-def render(turns, language, source_name, mode, duration=None):
+def render(turns, language, source_name, mode, duration=None, *, asr=None):
     """duration: the recording's length in seconds; without it, the end of
-    the last turn."""
+    the last turn. asr names the speech model (an AsrModel's label); the
+    mono header says what transcribed it."""
     turns = [dict(t, text=strip_fillers(t["text"])) for t in turns]
     turns = [t for t in turns if t["text"]]
     present = sorted({t["speaker"] for t in turns})
@@ -197,7 +198,7 @@ def render(turns, language, source_name, mode, duration=None):
         method = ("Speaker-separated from per-participant tracks; labels are "
                   "authoritative (one clean track per speaker).")
     else:
-        method = ("Transcribed with NVIDIA Parakeet TDT 0.6B v2; speakers "
+        method = (f"Transcribed with {asr}; speakers "
                   "diarized automatically with pyannote "
                   "speaker-diarization-community-1. Turns rebuilt from "
                   "word-level speaker labels; labels are machine-assigned and "
@@ -243,6 +244,6 @@ def words_from_result(data: dict) -> list:
 
 
 def build_transcript(words, *, language="?", source_name="audio",
-                     mode="mono", apply_flicker=True, duration=None):
+                     mode="mono", apply_flicker=True, duration=None, asr=None):
     turns = build_turns(words, apply_flicker_filter=apply_flicker)
-    return render(turns, language, source_name, mode, duration)
+    return render(turns, language, source_name, mode, duration, asr=asr)

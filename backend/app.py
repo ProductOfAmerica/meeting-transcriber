@@ -70,9 +70,19 @@ class Api:
         # Paths stay here: the page names no file for the backend to use.
         self._chosen = None         # the recording pick_input returned
         self._last_output = None    # the transcript the last job wrote
+        self._gpu = None            # the GPU _asr_model chose by, asked once
 
     def set_window(self, window):
         self._window = window
+
+    def _asr_model(self):
+        """The speech model jobs use: settings.json's asr_model, else the
+        best one this PC's GPU runs. Raises firstrun.SetupError."""
+        if self._gpu is None:
+            # Setup's GPU floors apply to the exe only (backend/firstrun.py).
+            self._gpu = (firstrun.check_gpu() if FROZEN else max(
+                firstrun.list_gpus(), key=lambda g: g["compute"]))
+        return firstrun.choose_asr(self._settings.get("asr_model"), self._gpu)
 
     def _emit(self, channel, payload):
         if self._window is not None:
@@ -114,7 +124,11 @@ class Api:
         if LAYOUT is None:
             return {"ready": False,
                     "reason": "bundled requirements.lock missing"}
-        return {"ready": LAYOUT.ready()}
+        try:
+            asr_model = self._asr_model()
+        except firstrun.SetupError:
+            return {"ready": False}     # setup_check gives the reason
+        return {"ready": LAYOUT.ready(asr_model)}
 
     def setup_check(self):
         """Asked before the setup screen offers Install: the checks setup
@@ -124,8 +138,7 @@ class Api:
         if not FROZEN or LAYOUT is None:
             return {"reason": None}
         try:
-            firstrun.check_gpu()
-            firstrun.check_space(LAYOUT)
+            firstrun.check_space(LAYOUT, self._asr_model())
         except firstrun.SetupError as exc:
             return {"reason": str(exc)}
         except Exception:
@@ -154,8 +167,9 @@ class Api:
                     raise firstrun.SetupError(
                         "This build of Transcribe is broken (the bundled "
                         "requirements.lock is missing).")
-                firstrun.bootstrap(LAYOUT, emit=emit, supervisor=self._jobs,
-                                   sink=sink)
+                firstrun.bootstrap(
+                    LAYOUT, emit=emit, supervisor=self._jobs, sink=sink,
+                    asr_setting=self._settings.get("asr_model") or "")
                 self._emit("progress", {"mode": "setup", "stage": "ready"})
             except procs.Cancelled:
                 sink.note("setup cancelled")
@@ -198,11 +212,16 @@ class Api:
                 probe_writable(out_dir)
                 if det["mode"] == "ask":
                     raise pipeline.PreflightError(det["reason"])
+                try:
+                    asr_model = self._asr_model()
+                except firstrun.SetupError as exc:
+                    raise pipeline.PreflightError(str(exc)) from None
                 token, _source = hftoken.resolve()
                 stats = pipeline.run_job(
                     mode=det["mode"], audio=det["audio"], out_dir=out_dir,
                     venv_dir=VENV, code_dir=CODE, models_root=MODELS,
-                    ffmpeg=_ffmpeg(), hf_token=token, hf_home=HF_HOME,
+                    ffmpeg=_ffmpeg(), asr_model=asr_model,
+                    hf_token=token, hf_home=HF_HOME,
                     supervisor=self._jobs, log_path=log_path,
                     progress_cb=lambda stage, line, meta=None: self._emit(
                         "progress", {
@@ -342,10 +361,10 @@ class Api:
 
 
 def _launch_housekeeping():
-    """Frozen only, once setup is complete: make sure this exe's runner code
+    """Frozen only, once setup has finished: make sure this exe's runner code
     is installed (a new exe may carry new code with the same lock), then
     clear out folders from older builds in the background."""
-    if not (FROZEN and LAYOUT is not None and LAYOUT.ready()):
+    if not (FROZEN and LAYOUT is not None and LAYOUT.installed()):
         return
     firstrun.ensure_code(LAYOUT)
     threading.Thread(target=firstrun.collect_garbage, args=(LAYOUT,),

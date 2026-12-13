@@ -1,13 +1,14 @@
-"""Transcribes audio with NVIDIA Parakeet TDT 0.6B v2 (onnx-asr on ONNX
-Runtime, CUDA); for a mixed recording, labels speakers with pyannote. Emits
-a structured progress stream.
+"""Transcribes audio on the GPU with a model from backend.models.ASR_MODELS,
+after Silero VAD finds the speech; for a mixed recording, labels speakers
+with pyannote. Emits a structured progress stream.
 
 Spawned by backend.pipeline, one process per job:
 
     python -m backend.runner --mode {pertrack|mono} --audio A [--audio B ...]
-        --out-dir T --asr-model-dir D --vad-model-dir D [--ffmpeg F]
+        --out-dir T --models-root D --asr-model ID [--ffmpeg F]
 
-pertrack takes one --audio per participant; mono takes exactly one.
+pertrack takes one --audio per participant; mono takes exactly one. The
+model folders are the ones backend.models names under --models-root.
 
 Protocol: one compact JSON object per stdout line (flushed):
   {"ev":"phase","phase":P}              load_model | transcribe |
@@ -21,15 +22,15 @@ Protocol: one compact JSON object per stdout line (flushed):
 Result JSON: {"words": [{"word", "start", "end"[, "speaker"]}, ...],
 "duration": seconds}. Words carry a speaker only in mono.
 
-Import-safe: numpy, onnxruntime, onnx_asr, torch and pyannote load inside
-functions, so the protocol and the pure helpers are unit-testable without a
-GPU.
+Import-safe: numpy, onnx_asr, torch, pyannote and the engines' libraries
+load inside functions, so the protocol and the pure helpers are
+unit-testable without a GPU.
 """
 from __future__ import annotations
 
 import argparse
 import gc
-import importlib.util
+import itertools
 import json
 import math
 import os
@@ -39,19 +40,20 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+from . import asr, models
+from .asr import SAMPLE_RATE, NoCuda, Unsupported
 from .models import DIARIZATION_MODEL, DIARIZATION_REVISION
 from .transcript import FILLERS
-
-MODEL_NAME = "nemo-parakeet-tdt-0.6b-v2"
-SAMPLE_RATE = 16000
 
 # Voice activity detection feeding the model. onnx-asr's defaults (30 ms pad,
 # split at every 100 ms pause) cut speech off at segment edges: on a real
 # 35-minute two-track meeting (measured 2026-09-25) they dropped audio holding
-# 68 words WhisperX transcribed; these values dropped audio holding 12, with
-# about 3.8 GB peak GPU memory at batch 2.
+# 68 words WhisperX transcribed; these values dropped audio holding 12.
 VAD_OPTIONS = {"speech_pad_ms": 200, "min_silence_duration_ms": 500,
-               "max_speech_duration_s": 30, "batch_size": 2}
+               "max_speech_duration_s": 30}
+# Segments the model decodes at a time: Parakeet peaked at about 3.8 GB of
+# GPU memory at 2 (measured 2026-09-25).
+BATCH_SIZE = 2
 
 # onnx-asr gives each token's start time only. A word ends at its last token's
 # start plus this slack (the 75th percentile of the gap to WhisperX-aligned
@@ -77,10 +79,6 @@ RETRY_CONTEXT_S = 2.0
 RETRY_EDGE_S = 0.2
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-
-
-class NoCuda(Exception):
-    """ONNX Runtime could not run the speech model on the GPU."""
 
 
 class HfGate(Exception):
@@ -169,11 +167,11 @@ def _norm(word: str) -> str:
 
 
 def words_from_segments(segments) -> list:
-    """Words with absolute times from onnx-asr timestamped VAD segments.
+    """Words with absolute times from decoded VAD segments.
 
     Each segment has start, end, tokens, and timestamps (token start times
     relative to the segment). A token that begins with a space starts a new
-    word. onnx-asr splits speech longer than max_speech_duration_s with a
+    word. Silero VAD splits speech longer than max_speech_duration_s with a
     padded overlap, so both chunks can transcribe the words at the cut, with
     slightly different times. The words at the start of the later chunk that
     repeat the end of the earlier one (by text) are dropped.
@@ -225,13 +223,13 @@ def _content_words(words) -> int:
     return sum(_norm(w["word"]) not in FILLERS for w in words)
 
 
-def _with_context(plain, audio, seg):
+def _with_context(engine, audio, seg):
     """A segment decoded again with RETRY_CONTEXT_S of audio on each side,
     as a segment of its own: whole words that start in it (see RETRY_EDGE_S).
-    plain is the model without VAD."""
+    """
     a = max(0, round((seg.start - RETRY_CONTEXT_S) * SAMPLE_RATE))
     b = min(len(audio), round((seg.end + RETRY_CONTEXT_S) * SAMPLE_RATE))
-    res = plain.recognize(audio[a:b], sample_rate=SAMPLE_RATE)
+    (res,) = engine.decode([audio[a:b]])
     shift = a / SAMPLE_RATE - seg.start
     tokens, stamps, keep = [], [], False
     for i, (tok, t) in enumerate(zip(res.tokens or (), res.timestamps or ())):
@@ -245,7 +243,7 @@ def _with_context(plain, audio, seg):
                            timestamps=stamps)
 
 
-def retry_short_segments(plain, audio, segments) -> list:
+def retry_short_segments(engine, audio, segments) -> list:
     """segments, each short one with a hole in its words replaced by its
     decode with context when that has more words that aren't fillers."""
     out = list(segments)
@@ -259,7 +257,7 @@ def retry_short_segments(plain, audio, segments) -> list:
         words = words_from_segments([seg])
         if _hole(seg, words) < RETRY_HOLE_S:
             continue
-        again = _with_context(plain, audio, seg)
+        again = _with_context(engine, audio, seg)
         if (_content_words(words_from_segments([again]))
                 > _content_words(words)):
             out[k] = again
@@ -274,7 +272,7 @@ def classify(exc) -> tuple:
             "This app needs an NVIDIA GPU, and the speech model could not "
             "start on it. Update your NVIDIA driver from nvidia.com and try "
             "again. (" + text + ")")
-    if isinstance(exc, BadAudio):
+    if isinstance(exc, (BadAudio, Unsupported)):
         return "other", text
     if isinstance(exc, HfGate):
         return "hf_gate", (
@@ -297,68 +295,29 @@ def parse_args(argv):
     ap.add_argument("--mode", required=True, choices=("pertrack", "mono"))
     ap.add_argument("--audio", required=True, action="append")
     ap.add_argument("--out-dir", required=True)
-    ap.add_argument("--asr-model-dir", required=True)
-    ap.add_argument("--vad-model-dir", required=True)
+    ap.add_argument("--models-root", required=True)
+    ap.add_argument("--asr-model", required=True,
+                    choices=sorted(models.ASR_MODELS))
     ap.add_argument("--ffmpeg", default="ffmpeg")
     return ap.parse_args(argv)
 
 
-def _torch_lib() -> Path:
-    spec = importlib.util.find_spec("torch")
-    if spec is None or not spec.submodule_search_locations:
-        raise NoCuda("PyTorch, which supplies the CUDA libraries, is missing "
-                     "from the transcription environment")
-    return Path(list(spec.submodule_search_locations)[0]) / "lib"
+class Vad:
+    """Silero VAD on the CPU, with VAD_OPTIONS."""
 
+    def __init__(self, vad_dir: Path):
+        import onnxruntime as ort
+        ort.set_default_logger_severity(3)   # warnings arrive as UTF-16 noise
+        import onnx_asr
+        self._vad = onnx_asr.load_vad("silero", vad_dir,
+                                      providers=["CPUExecutionProvider"])
 
-def ort_sessions(obj, _depth=0, _seen=None) -> list:
-    """Every onnxruntime.InferenceSession reachable from an onnx-asr object."""
-    import onnxruntime as ort
-    seen = set() if _seen is None else _seen
-    if id(obj) in seen or _depth > 5:
-        return []
-    seen.add(id(obj))
-    if isinstance(obj, ort.InferenceSession):
-        return [obj]
-    if isinstance(obj, dict):
-        children = list(obj.values())
-    elif isinstance(obj, (list, tuple)):
-        children = list(obj)
-    elif hasattr(obj, "__dict__"):
-        children = list(vars(obj).values())
-    else:
-        children = []
-    found = []
-    for child in children:
-        found += ort_sessions(child, _depth + 1, seen)
-    return found
-
-
-def _load_asr(asr_dir: Path, vad_dir: Path):
-    import onnxruntime as ort
-    ort.set_default_logger_severity(3)   # warnings arrive as UTF-16 noise
-    # CUDA and cuDNN come from torch's lib folder (see requirements.in).
-    # preload_dlls loads the CUDA runtime and cuDNN; cuDNN later looks up
-    # NVRTC (also in that folder) by name, so the folder goes on PATH too.
-    lib = _torch_lib()
-    os.environ["PATH"] = str(lib) + os.pathsep + os.environ.get("PATH", "")
-    ort.preload_dlls(directory=str(lib))
-    import onnx_asr
-    # onnx-asr loads an existing model folder without touching the network.
-    model = onnx_asr.load_model(MODEL_NAME, asr_dir,
-                                providers=["CUDAExecutionProvider"])
-    sessions = ort_sessions(model)
-    # ORT always appends the CPU provider; if CUDA failed to start it is
-    # missing from the front of the list instead of raising.
-    if not sessions or any(s.get_providers()[0] != "CUDAExecutionProvider"
-                           for s in sessions):
-        raise NoCuda("ONNX Runtime could not start CUDA")
-    vad = onnx_asr.load_vad("silero", vad_dir,
-                            providers=["CPUExecutionProvider"])
-    # The whole recording goes through VAD; retry_short_segments decodes a
-    # segment again with the same model, without it.
-    return (model.with_vad(vad, **VAD_OPTIONS).with_timestamps(),
-            model.with_timestamps())
+    def spans(self, audio):
+        """(start, end) sample ranges of speech, found as they are needed."""
+        import numpy as np
+        return next(iter(self._vad.segment_batch(
+            audio[None, :], np.array([len(audio)], dtype=np.int64),
+            SAMPLE_RATE, **VAD_OPTIONS)))
 
 
 def _diarize(audio) -> list:
@@ -392,23 +351,38 @@ def _diarize(audio) -> list:
             output.exclusive_speaker_diarization.itertracks(yield_label=True)]
 
 
-def _transcribe(asr, audio, duration) -> list:
-    with_vad, plain = asr
-    emit_phase("transcribe")
+def decode_spans(engine, audio, spans, duration) -> list:
+    """Segments (start, end, tokens, timestamps) for speech spans (sample
+    ranges), decoded BATCH_SIZE at a time."""
     pct = make_pct_emitter("transcribe")
     segments = []
-    for seg in with_vad.recognize(audio, sample_rate=SAMPLE_RATE):
-        segments.append(seg)
+    spans = iter(spans)
+    while batch := list(itertools.islice(spans, BATCH_SIZE)):
+        results = engine.decode([audio[a:b] for a, b in batch])
+        for (a, b), res in zip(batch, results, strict=True):
+            segments.append(SimpleNamespace(
+                start=a / SAMPLE_RATE, end=b / SAMPLE_RATE,
+                tokens=list(res.tokens or ()),
+                timestamps=list(res.timestamps or ())))
         if duration:
-            pct(min(100.0, 100.0 * seg.end / duration))
-    return words_from_segments(retry_short_segments(plain, audio, segments))
+            pct(min(100.0, 100.0 * segments[-1].end / duration))
+    return segments
+
+
+def _transcribe(engine, audio, spans, duration) -> list:
+    """Words for speech spans."""
+    emit_phase("transcribe")
+    segments = decode_spans(engine, audio, spans, duration)
+    return words_from_segments(retry_short_segments(engine, audio, segments))
 
 
 def _run(args) -> None:
     if args.mode == "mono" and len(args.audio) != 1:
         raise ValueError("mono takes exactly one --audio")
+    root = Path(args.models_root)
+    vad = Vad(models.SILERO.dir(root))
     emit_phase("load_model")
-    asr = _load_asr(Path(args.asr_model_dir), Path(args.vad_model_dir))
+    engine = asr.load(models.ASR_MODELS[args.asr_model], root)
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     n = len(args.audio)
@@ -416,9 +390,10 @@ def _run(args) -> None:
         emit({"ev": "input", "i": i, "n": n})
         audio = load_audio(args.ffmpeg, path)
         duration = len(audio) / SAMPLE_RATE
-        words = _transcribe(asr, audio, duration)
+        words = _transcribe(engine, audio, vad.spans(audio), duration)
         if args.mode == "mono":
-            del asr                     # free the GPU before diarization
+            engine.close()              # free the GPU before diarization
+            engine = None
             gc.collect()
             emit_phase("load_diarize")
             from .transcript import assign_speakers

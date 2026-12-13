@@ -79,14 +79,15 @@ MIN_VRAM_MIB = 5800
 # a working setup is left to the final GPU test.
 MIN_DRIVER = (525, 0)
 
-# Free space setup needs, from a fresh install on 2026-09-26 that sampled the
-# drive's free space: the pip phase peaked 15.3 GiB above its start (the
-# environment, pip's download cache and its temporary files), the models then
-# added 2.3 GiB after pip freed its temporary files, and Python plus ffmpeg
-# took 0.4 GiB. Rounded up, plus a margin.
+# Free space setup needs, from a fresh install on 2026-12-12 that sampled the
+# drive's free space: Python plus ffmpeg took 0.4 GiB; the pip phase peaked
+# 15.2 GiB above that (the environment, pip's download cache and its
+# temporary files) and kept 11.7 GiB once pip freed its temporary files, until
+# setup's cleanup at the end; the models came on top of that. Rounded up,
+# plus a margin.
 _GIB = 2 ** 30
 _SPACE_ENV = 15.5 * _GIB
-_SPACE_MODELS = 2.5 * _GIB
+_SPACE_ENV_KEPT = 12 * _GIB
 _SPACE_RUNTIME = 0.5 * _GIB
 _SPACE_MARGIN = 1 * _GIB
 
@@ -177,14 +178,23 @@ class Layout:
     def smoke_wav(self) -> Path:
         return self.code / "backend" / "assets" / "smoke.wav"
 
-    def keep(self) -> set:
+    def keep(self, partials=True) -> set:
+        """Folders in use; with partials, models' unfinished downloads too,
+        for setup to continue them."""
         return ({self.code, self.env, self.python_dir, self.ffmpeg_dir}
-                | {spec.dir(self.models) for spec in models.ALL})
+                | {spec.dir(self.models) for spec in models.ALL}
+                | ({spec.partial(self.models) for spec in models.ALL}
+                   if partials else set()))
 
-    def ready(self) -> bool:
+    def installed(self) -> bool:
+        """Setup has finished once: the environment, Python and ffmpeg."""
         return ((self.env / ".ready").is_file()
                 and self.venv_python.exists() and self.python_exe.exists()
-                and self.ffmpeg_exe.exists() and models.present(self.models))
+                and self.ffmpeg_exe.exists())
+
+    def ready(self, asr_model) -> bool:
+        """Jobs with asr_model can run."""
+        return self.installed() and models.present(self.models, asr_model)
 
 
 # --- folders ---------------------------------------------------------------
@@ -216,10 +226,11 @@ def _trash(layout: Layout, path: Path) -> None:
         pass            # stays in trash/; collected next time
 
 
-def stale_items(layout: Layout) -> list:
+def stale_items(layout: Layout, partials=True) -> list:
     """Old folders in the keyed groups, unfinished temp folders, the legacy
-    layout, and setup scratch. Selected by exact name pattern only."""
-    keep = layout.keep()
+    layout, and setup scratch. Selected by exact name pattern only. partials:
+    keep models' unfinished downloads (Layout.keep)."""
+    keep = layout.keep(partials)
     out = []
     for group, pattern in _GC_GROUPS.items():
         root = layout.home / group
@@ -239,10 +250,11 @@ def stale_items(layout: Layout) -> list:
     return sorted(set(out))
 
 
-def collect_garbage(layout: Layout, log=lambda _msg: None) -> list:
+def collect_garbage(layout: Layout, log=lambda _msg: None,
+                    partials=True) -> list:
     """Remove stale_items(); then prove the folders in use survived."""
-    in_use = {p for p in layout.keep() if p.exists()}
-    doomed = stale_items(layout)
+    in_use = {p for p in layout.keep(partials) if p.exists()}
+    doomed = stale_items(layout, partials)
     if doomed:
         log(f"removing {len(doomed)} old item(s): " + ", ".join(
             str(p.relative_to(layout.home)) for p in doomed))
@@ -316,8 +328,9 @@ _NO_GPU = ("No NVIDIA GPU driver was found (nvidia-smi is missing). "
            "with at least 6 GB of memory, and its driver from nvidia.com.")
 
 
-def check_gpu(run=subprocess.run) -> dict:
-    """Fail fast, before any download, on a missing or unsupported GPU."""
+def list_gpus(run=subprocess.run) -> list:
+    """Every NVIDIA GPU nvidia-smi describes: name, compute, vram_mib,
+    driver. Raises SetupError when there is none to describe."""
     cmd = ["nvidia-smi",
            "--query-gpu=name,compute_cap,memory.total,driver_version",
            "--format=csv,noheader,nounits"]
@@ -350,6 +363,12 @@ def check_gpu(run=subprocess.run) -> dict:
                      "vram_mib": vram, "driver": driver})
     if not gpus:
         raise SetupError(_NO_GPU)
+    return gpus
+
+
+def check_gpu(run=subprocess.run) -> dict:
+    """Fail fast, before any download, on a missing or unsupported GPU."""
+    gpus = list_gpus(run)
     good = [g for g in gpus if g["compute"] >= MIN_COMPUTE
             and g["vram_mib"] >= MIN_VRAM_MIB]
     if not good:
@@ -368,23 +387,27 @@ def check_gpu(run=subprocess.run) -> dict:
     return good[0]
 
 
-def space_needed(layout: Layout) -> int:
-    """Bytes of free space the rest of setup needs on the home's drive."""
+def space_needed(layout: Layout, asr_model) -> int:
+    """Bytes of free space the rest of setup needs on the home's drive, for
+    jobs with asr_model."""
     need = 0
+    missing = sum(spec.size for spec in models.specs(asr_model)
+                  if not spec.dir(layout.models).is_dir())
     if not (layout.env / ".installed").is_file():
-        need += _SPACE_ENV          # setup's peak; the models fit in after it
-    elif not models.present(layout.models):
-        need += _SPACE_MODELS
+        need += max(_SPACE_ENV, _SPACE_ENV_KEPT + missing)
+    elif missing:
+        need += missing
     if not (layout.python_exe.exists() and layout.ffmpeg_exe.exists()):
         need += _SPACE_RUNTIME
     return int(need + _SPACE_MARGIN) if need else 0
 
 
-def check_space(layout: Layout, disk_usage=shutil.disk_usage) -> None:
+def check_space(layout: Layout, asr_model,
+                disk_usage=shutil.disk_usage) -> None:
     """Fail before downloading anything if the drive is too full. Measured
     through the nearest folder that exists: the setup screen asks before the
     home is created, and asking creates nothing."""
-    need = space_needed(layout)
+    need = space_needed(layout, asr_model)
     if not need:
         return
     probe = layout.home
@@ -439,9 +462,9 @@ print(json.dumps(info))
 """
 
 
-def smoke_test(layout: Layout, supervisor, sink) -> None:
+def smoke_test(layout: Layout, asr_model, supervisor, sink) -> None:
     """Prove the real stack works on this GPU: torch and pyannote load and
-    compute on CUDA, and the speech model transcribes a known sentence."""
+    compute on CUDA, and asr_model transcribes a known sentence."""
     lines = []
     rc = supervisor.run([layout.venv_python, "-c", _GPU_PROBE],
                         cwd=layout.home, env=pipeline.build_env(),
@@ -470,7 +493,8 @@ def smoke_test(layout: Layout, supervisor, sink) -> None:
             mode="pertrack", audio=[layout.smoke_wav], out_dir=out,
             venv_dir=layout.env, code_dir=layout.code,
             models_root=layout.models, ffmpeg=layout.ffmpeg_exe,
-            supervisor=supervisor, progress_cb=lambda *a: None)
+            asr_model=asr_model, supervisor=supervisor,
+            progress_cb=lambda *a: None)
         body = Path(stats["output_path"]).read_text(
             encoding="utf-8").split("---", 1)[-1].lower()
     finally:
@@ -484,10 +508,21 @@ def smoke_test(layout: Layout, supervisor, sink) -> None:
 
 # --- the setup ---------------------------------------------------------------
 
-def bootstrap(layout: Layout, *, emit, supervisor, sink) -> None:
+def choose_asr(setting, gpu) -> "models.AsrModel":
+    """models.choose_asr for a check_gpu() result, failing as setup does."""
+    try:
+        return models.choose_asr(setting, gpu["compute"])
+    except ValueError as exc:
+        raise SetupError(str(exc)) from None
+
+
+def bootstrap(layout: Layout, *, emit, supervisor, sink,
+              asr_setting="") -> None:
     """Run the ordered setup phases. emit(phase, pct_or_None, msg_or_None)
-    drives the progress rows. Restart-safe: an interrupted phase leaves only
-    temp folders or an unmarked venv, which the next run discards."""
+    drives the progress rows; asr_setting is settings.json's asr_model.
+    Restart-safe: an interrupted phase leaves only temp folders or an
+    unmarked venv, which the next run discards, or a model's unfinished
+    download, which the next run continues."""
     def cancelled():
         return supervisor.cancelled
 
@@ -497,12 +532,13 @@ def bootstrap(layout: Layout, *, emit, supervisor, sink) -> None:
 
     emit("gpu_check", None, "checking the GPU")
     gpu = check_gpu()
-    sink.note(f"GPU: {gpu}")
+    asr_model = choose_asr(asr_setting, gpu)
+    sink.note(f"GPU: {gpu}; speech model: {asr_model.id}")
     ck()
 
     emit("prepare", None, "preparing")
     layout.home.mkdir(parents=True, exist_ok=True)
-    check_space(layout)
+    check_space(layout, asr_model)
     ensure_code(layout)
     downloads = layout.home / "downloads"
     ck()
@@ -553,11 +589,14 @@ def bootstrap(layout: Layout, *, emit, supervisor, sink) -> None:
     ck()
 
     emit("fetch_models", 0.0, "downloading the speech model")
-    models.fetch(layout.models, on_pct=lambda p: emit("fetch_models", p, None),
+    models.fetch(layout.models, models.specs(asr_model),
+                 on_pct=lambda p: emit("fetch_models", p, None),
                  cancelled=cancelled)
     ck()
 
     emit("verify", None, "testing the GPU")
-    smoke_test(layout, supervisor, sink)
+    smoke_test(layout, asr_model, supervisor, sink)
     (layout.env / ".ready").write_text(layout.env.name, encoding="utf-8")
-    collect_garbage(layout, sink.note)
+    # This model's downloads finished; any left belong to a model dropped
+    # before its download completed.
+    collect_garbage(layout, sink.note, partials=False)

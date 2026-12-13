@@ -146,7 +146,7 @@ def test_render_mono_header_and_blank_speaker_map():
         {"speaker": "SPEAKER_00", "start": 5.0, "end": 6.0, "text": "Hello."},
         {"speaker": "SPEAKER_01", "start": 6.0, "end": 7.0, "text": "Hi."},
     ]
-    text, stats = T.render(turns, "en", "sample.m4a", "mono")
+    text, stats = T.render(turns, "en", "sample.m4a", "mono", asr="Model X")
     assert "Source: sample.m4a" in text
     assert "pyannote" in text
     assert ("Speaker map (edit with real names if known): "
@@ -248,8 +248,9 @@ def test_assign_speakers_unsorted_turns_and_many_words():
 def test_render_mono_method_names_engine_and_diarizer():
     turns = [{"speaker": "SPEAKER_00", "start": 0.0, "end": 1.0,
               "text": "Hello."}]
-    text, _ = T.render(turns, "en", "rec.wav", "mono")
-    assert "Parakeet" in text and "pyannote" in text
+    text, _ = T.render(turns, "en", "rec.wav", "mono", asr="Model X")
+    assert ("Transcribed with Model X; speakers diarized automatically with "
+            "pyannote") in text
     assert "WhisperX" not in text
 
 
@@ -269,7 +270,7 @@ def test_build_transcript_returns_text_and_stats():
         {"word": "there", "start": 0.3, "end": 0.6, "speaker": "SPEAKER_00"},
     ]
     text, stats = T.build_transcript(
-        words, language="en", source_name="x.m4a", mode="mono")
+        words, language="en", source_name="x.m4a", mode="mono", asr="M")
     assert text.startswith("Meeting transcript\n")
     assert stats["turns"] == 1
 
@@ -284,7 +285,7 @@ def test_regression_real_fixture_no_word_loss_and_order():
                 if T.clean(w.get("word", ""))]
     _text, stats = T.build_transcript(
         words, language=data.get("language", "?"),
-        source_name="sample.m4a", mode="mono")
+        source_name="sample.m4a", mode="mono", asr="M")
     turns = T.build_turns(words, apply_flicker_filter=True)
     rebuilt = " ".join(t["text"] for t in turns).split()
     assert rebuilt == original  # no word loss, order preserved
