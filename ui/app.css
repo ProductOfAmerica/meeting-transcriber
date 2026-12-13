@@ -199,7 +199,9 @@ body.booting .win { visibility: hidden; }
   background: rgba(255, 255, 255, .075);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
 
-.soft { height: 36px; padding: 0 16px; border-radius: 999px;
+/* At 13px/1, Segoe UI Variable Text sets its capitals 1px below the line's
+   center; the 2px of bottom padding lifts them back to the middle. */
+.soft { height: 36px; padding: 0 16px 2px; border-radius: 999px;
   display: inline-flex; align-items: center; justify-content: center;
   gap: 7px; font: 500 13px/1 var(--font); color: var(--label);
   background: rgba(255, 255, 255, .075);
@@ -362,7 +364,7 @@ kbd { font: 500 10.5px/1 var(--font-small); color: var(--label-3);
 .trow input:focus { box-shadow: inset 0 0 0 1px rgba(10, 132, 255, .95),
   0 0 0 3.5px rgba(10, 132, 255, .28); }
 .trow input:focus-visible { outline: none; }
-.tsave { height: 34px; padding: 0 15px; }
+.tsave { height: 34px; padding: 0 15px 2px; }
 #tokenForget { align-self: flex-start; margin-left: 37px; font-size: 12px; }
 .tmsg { display: flex; align-items: flex-start; gap: 7px; font-size: 12px;
   line-height: 1.45; color: var(--label-2); }
