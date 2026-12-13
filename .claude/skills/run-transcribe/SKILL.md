@@ -38,7 +38,7 @@ The exe and source runs share one install, `%LOCALAPPDATA%\Transcribe`; test
 against it, never a second one (CLAUDE.md, UI tests):
 
 ```powershell
-Start-Process .\Transcribe.exe
+Start-Process .\dist\Transcribe.exe
 ```
 
 If the build changed `requirements.lock` or a model, the window shows the

@@ -22,7 +22,7 @@ crash.
   window shows the setup screen when it's missing or `requirements.lock`
   changed), so never `pip install` into it by hand, and run anything that
   imports pywebview (a test launcher, say) with `.venv-build\Scripts\python.exe`.
-- `.\build.cmd` builds `Transcribe.exe` (also copied to the repo root) and
+- `.\build.cmd` builds `dist\Transcribe.exe` and
   `dist\THIRD_PARTY_LICENSES.txt`; `.\build.cmd env` only prepares
   `.venv-build\`.
 - From a tool, cmd here skips the current folder when it looks up a command

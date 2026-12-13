@@ -190,8 +190,8 @@ cd meeting-transcriber
 ```
 
 On first use, `build.cmd` creates `.venv-build\` from the hashed
-`requirements-build.lock`. It then builds `Transcribe.exe` (also copied to the
-repo root) and `dist\THIRD_PARTY_LICENSES.txt`. The exe installs its runtime
+`requirements-build.lock`. It then builds `dist\Transcribe.exe` and
+`dist\THIRD_PARTY_LICENSES.txt`. The exe installs its runtime
 on first run, like a release build.
 
 **Run from source.** For development. Needs the same Python and a supported

@@ -54,10 +54,8 @@ if errorlevel 1 goto :fail
 if /i "%~1"=="env" exit /b 0
 "%VPY%" -m PyInstaller Transcribe.spec --noconfirm --clean
 if errorlevel 1 goto :fail
-copy /y "dist\Transcribe.exe" "Transcribe.exe" >nul
-if errorlevel 1 goto :fail
 echo.
-echo Built: %~dp0Transcribe.exe
+echo Built: %~dp0dist\Transcribe.exe
 echo Ship that single file with dist\THIRD_PARTY_LICENSES.txt.
 exit /b 0
 

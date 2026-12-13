@@ -14,4 +14,3 @@ audio*.tsv
 audio*.txt
 build/
 dist/
-/Transcribe.exe
