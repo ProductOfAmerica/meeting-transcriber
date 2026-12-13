@@ -2,9 +2,8 @@
 
 Import-safe. `fetch(root, ...)` downloads each model into a temporary
 sibling folder, verifies every file, then renames the folder into place, so a
-model folder that exists is complete. The file lists are the files each
-model's loader opens: onnx-asr's in fp32, and transformers' for Cohere
-(traced, then loaded from a folder holding only those).
+model folder that exists is complete. The file lists are the files
+onnx-asr's loader opens, in fp32.
 
 ASR_MODELS lists the speech recognition models in order of preference; a
 job uses settings.json's asr_model, else the first one the GPU can run.
@@ -69,34 +68,6 @@ SILERO = ModelSpec(
     ),
     size=2327554)
 
-COHERE = ModelSpec(
-    name="cohere-transcribe-2.0",
-    repo="CohereLabs/cohere-transcribe-2.0",          # Apache-2.0
-    revision="e317dfd3fbb332e2478a9d8f6672a5a73731ce6b",
-    files=(
-        ("alignment_tokenizer/tokenizer.json",
-         "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587"),
-        ("alignment_tokenizer/tokenizer_config.json",
-         "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68"),
-        ("chat_template.jinja",
-         "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c"),
-        ("config.json",
-         "ef82fbeab78cb16d616784ca68a0b718c1fefde75bb22de1703fb7a9fa006a68"),
-        ("generation_config.json",
-         "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4"),
-        ("model.safetensors",
-         "fa297096a0ca09110b7d21c89a8987ed5e8bfbd377809221dd45f0da11319e30"),
-        ("processor_config.json",
-         "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773"),
-        ("special_tokens_map.json",
-         "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf"),
-        ("tokenizer.json",
-         "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5"),
-        ("tokenizer_config.json",
-         "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3"),
-    ),
-    size=4298293756)
-
 
 @dataclass(frozen=True)
 class AsrModel:
@@ -111,14 +82,10 @@ class AsrModel:
 
 
 ASR_MODELS = {m.id: m for m in (
-    # Right in 35 places where the two models wrote different words, against
-    # Parakeet's 13, in a blind listening test on five of the user's meetings.
-    # Its word times gave 98.6% of words the speaker WhisperX gave them on a
-    # 4-speaker meeting, as Parakeet's did (both measured 2026-12-12).
-    # bfloat16 weights: native from compute capability 8.0 (RTX 30 series).
-    AsrModel(id="cohere-transcribe-2.0", label="Cohere Transcribe 2.0",
-             engine="cohere", spec=COHERE, options=(("language", "en"),),
-             min_compute=(8, 0)),
+    # Chosen over Cohere Transcribe 2.0 and Parakeet Unified 0.6B on a
+    # 71-minute call (2026-12-12): it writes the clean sentence where Cohere
+    # wrote each false start (87 immediate repeats against 196), and keeps
+    # hyphens and spelled-out numbers, which the user preferred.
     AsrModel(id="parakeet-tdt-0.6b-v2", label="NVIDIA Parakeet TDT 0.6B v2",
              engine="onnxasr", spec=PARAKEET,
              options=(("name", "nemo-parakeet-tdt-0.6b-v2"),)),

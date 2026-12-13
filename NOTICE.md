@@ -42,10 +42,6 @@ sha256 hashes are in `backend/firstrun.py`.
 
 ## Models
 
-- **Cohere Transcribe 2.0** by Cohere Labs
-  (https://huggingface.co/CohereLabs/cohere-transcribe-2.0), licensed under
-  Apache 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Setup downloads
-  it from that page and Transcribe uses it unmodified.
 - **Parakeet TDT 0.6B v2** by NVIDIA
   (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), licensed under
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Setup downloads

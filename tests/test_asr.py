@@ -5,26 +5,6 @@ import inspect
 import pytest
 
 from backend import asr, models
-from backend.asr import cohere
-
-
-def _stamp(chunks, unaligned=()):
-    return {"text": "", "chunks": [{"text": t, "timestamp": (a, b)}
-                                   for t, a, b in chunks],
-            "unaligned_words": [{"text": t, "index": i} for t, i in unaligned]}
-
-
-def test_cohere_words_become_tokens_that_start_words():
-    r = cohere._result(_stamp([("Hello", 0.5, 0.9), ("there.", 1.0, 1.4)]))
-    assert r.tokens == [" Hello", " there."]
-    assert r.timestamps == [0.5, 1.0]
-
-
-def test_an_untimed_word_starts_where_the_word_before_it_ends():
-    r = cohere._result(_stamp([("so", 0.2, 0.4), ("plan.", 1.1, 1.5)],
-                              unaligned=[("um", 0), ("the", 2)]))
-    assert r.tokens == [" um", " so", " the", " plan."]
-    assert r.timestamps == [0.0, 0.2, 0.4, 1.1]
 
 
 @pytest.mark.parametrize("model", list(models.ASR_MODELS.values()),

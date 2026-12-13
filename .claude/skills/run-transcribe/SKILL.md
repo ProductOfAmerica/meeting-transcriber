@@ -67,9 +67,7 @@ Afterwards no `%TEMP%\tmp*` folder with an `EBWebView` inside should be new.
 
 Transcribe the test clip through the installed speech environment with every
 model in `backend\models.py` that is installed, as setup's own check does
-with the one it picks (about 15 s here for Cohere). Setup downloads only the
-model a PC uses; to check another, pick it with `asr_model` in
-`%LOCALAPPDATA%\Transcribe\settings.json` and press Install:
+with the one it picks:
 
 ```powershell
 .venv-build\Scripts\python.exe -c "import tempfile; from backend import firstrun, models, pipeline, procs; d = tempfile.TemporaryDirectory(); s = procs.Supervisor(); s.begin(); L = firstrun.Layout(firstrun.app_home(), '.'); [print(m.id, open(pipeline.run_job(mode='pertrack', audio=['backend/assets/smoke.wav'], out_dir=d.name, venv_dir=L.env, code_dir='.', models_root=L.models, ffmpeg=L.ffmpeg_exe, asr_model=m, supervisor=s, progress_cb=print)['output_path'], encoding='utf-8').read()) for m in models.ASR_MODELS.values() if models.present(L.models, m)]"
